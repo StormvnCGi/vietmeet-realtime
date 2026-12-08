@@ -596,9 +596,10 @@
       state.peers[peerId] = pc;
 
       const mediaStream = new MediaStream();
-      if (state.audioTrack) {
-        const aSender = pc.addTrack(state.audioTrack, mediaStream);
-        state.audioSenders[peerId] = aSender;
+      const audioTrans = pc.addTransceiver('audio', { direction: 'sendrecv' });
+      state.audioSenders[peerId] = audioTrans.sender;
+      if (state.audioTrack && state.micOn) {
+        audioTrans.sender.replaceTrack(state.audioTrack);
       }
 
       const initialVideoTrack = getActiveOutgoingVideoTrack();
@@ -748,21 +749,30 @@
     }
 
     async function toggleMic() {
-      if (!state.audioTrack) {
+      if (!state.micOn) {
         try {
-        const aStream = await navigator.mediaDevices.getUserMedia({
-          audio: {
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true
-          }
-        });
-        state.audioTrack = aStream.getAudioTracks()[0];
-        state.micOn = true;
+          const aStream = await navigator.mediaDevices.getUserMedia({
+            audio: {
+              echoCancellation: true,
+              noiseSuppression: true,
+              autoGainControl: false
+            }
+          });
+          state.audioTrack = aStream.getAudioTracks()[0];
+          state.micOn = true;
+
           for (const [peerId, pc] of Object.entries(state.peers)) {
-            const aSender = pc.addTrack(state.audioTrack, new MediaStream([state.audioTrack]));
-            state.audioSenders[peerId] = aSender;
-            await sendOffer(peerId, pc);
+            let sender = state.audioSenders[peerId];
+            if (!sender) {
+              const trans = pc.getTransceivers().find(t => t.receiver?.track?.kind === 'audio');
+              if (trans) {
+                sender = trans.sender;
+                state.audioSenders[peerId] = sender;
+              }
+            }
+            if (sender) {
+              await sender.replaceTrack(state.audioTrack);
+            }
           }
           setupLocalAudioAnalyzer();
         } catch (e) {
@@ -770,8 +780,14 @@
           return;
         }
       } else {
-        state.micOn = !state.micOn;
-        state.audioTrack.enabled = state.micOn;
+        state.micOn = false;
+        for (const sender of Object.values(state.audioSenders)) {
+          if (sender) await sender.replaceTrack(null);
+        }
+        if (state.audioTrack) {
+          state.audioTrack.stop();
+          state.audioTrack = null;
+        }
       }
 
       state.participants[state.socket.id].audio = state.micOn;
@@ -847,13 +863,17 @@
         document.getElementById('stageLabel').textContent = `${presenter.name} đang chia sẻ màn hình`;
 
         if (presenter.isLocal) {
-          stageVideo.srcObject = state.screenPreviewStream;
-          stageVideo.play().catch(() => {});
+          if (stageVideo.srcObject !== state.screenPreviewStream) {
+            stageVideo.srcObject = state.screenPreviewStream;
+            stageVideo.play().catch(() => {});
+          }
           document.getElementById('stopShareOverlayBtn').classList.remove('hidden');
         } else {
           const remoteStream = state.remoteStreams[presenter.id] || null;
-          stageVideo.srcObject = remoteStream;
-          stageVideo.play().catch(() => {});
+          if (stageVideo.srcObject !== remoteStream) {
+            stageVideo.srcObject = remoteStream;
+            stageVideo.play().catch(() => {});
+          }
           document.getElementById('stopShareOverlayBtn').classList.add('hidden');
         }
 
