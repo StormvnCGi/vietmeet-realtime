@@ -675,12 +675,17 @@
             audioEl = document.createElement('audio');
             audioEl.id = `audio-${peerId}`;
             audioEl.autoplay = true;
+            audioEl.controls = false;
             audioEl.setAttribute('playsinline', '');
             document.getElementById('remoteAudioContainer').appendChild(audioEl);
           }
           audioEl.srcObject = audioOnlyStream;
+          audioEl.volume = 1.0;
           audioEl.play().catch(() => {
-            showToast('Chạm vào màn hình để bật âm thanh người nói');
+            showToast('Chạm vào màn hình điện thoại để bật âm thanh!');
+            document.body.addEventListener('touchstart', () => {
+              audioEl.play().catch(() => {});
+            }, { once: true });
           });
           return;
         }
