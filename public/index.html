@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>VietMeet Live - Phòng họp trực tuyến WebRTC</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://unpkg.com/lucide@0.263.1"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
   <script src="/socket.io/socket.io.js"></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
@@ -319,6 +319,8 @@
   <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 bg-gray-900/95 border border-gray-700 text-white text-xs sm:text-sm px-4 py-2 rounded-xl shadow-2xl opacity-0 pointer-events-none transition-opacity duration-300 z-50 text-center max-w-[90vw]"></div>
 
   <script>
+    // Nếu CDN icon bị chặn thì trang vẫn chạy (chỉ mất icon)
+    if (!window.lucide) window.lucide = { createIcons() {} };
     lucide.createIcons();
 
     // =========================================================================
