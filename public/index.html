@@ -137,12 +137,16 @@
         <div id="chatTabContent" class="flex-1 flex flex-col overflow-hidden">
           <div id="chatMessages" class="flex-1 p-4 overflow-y-auto flex flex-col gap-3 text-sm">
             <div class="bg-gray-800/50 text-gray-400 text-xs p-3 rounded-xl text-center">
-              Tin nhắn được đồng bộ trực tiếp với tất cả thành viên trong phòng.
+              Hỗ trợ nhắn tin và gửi hình ảnh (bấm nút ảnh hoặc dán trực tiếp Ctrl+V).
             </div>
           </div>
-          <form onsubmit="sendChatMessage(event)" class="p-3 border-t border-gray-800 flex gap-2">
-            <input id="chatInput" type="text" placeholder="Nhập tin nhắn..." class="flex-1 bg-[#111317] border border-gray-700 focus:border-blue-500 rounded-xl px-3.5 py-2 text-sm text-white outline-none" />
-            <button type="submit" class="p-2.5 bg-blue-600 hover:bg-blue-500 rounded-xl text-white transition">
+          <form onsubmit="sendChatMessage(event)" class="p-3 border-t border-gray-800 flex items-center gap-2">
+            <input id="chatImageInput" type="file" accept="image/*" class="hidden" onchange="handleImageFileSelect(event)" />
+            <button type="button" onclick="document.getElementById('chatImageInput').click()" class="p-2.5 bg-gray-800 hover:bg-gray-700 rounded-xl text-gray-300 transition shrink-0" title="Gửi hình ảnh">
+              <i data-lucide="image" class="w-4 h-4"></i>
+            </button>
+            <input id="chatInput" type="text" placeholder="Nhập tin nhắn hoặc dán ảnh..." onpaste="handleChatPaste(event)" class="flex-1 bg-[#111317] border border-gray-700 focus:border-blue-500 rounded-xl px-3.5 py-2 text-sm text-white outline-none min-w-0" />
+            <button type="submit" class="p-2.5 bg-blue-600 hover:bg-blue-500 rounded-xl text-white transition shrink-0">
               <i data-lucide="send" class="w-4 h-4"></i>
             </button>
           </form>
@@ -207,13 +211,17 @@
     </footer>
   </div>
 
+  <!-- Modal xem ảnh phóng to -->
+  <div id="imageLightbox" onclick="closeLightbox()" class="hidden fixed inset-0 bg-black/90 backdrop-blur-sm z-50 flex items-center justify-center p-4 cursor-zoom-out">
+    <img id="lightboxImg" src="" class="max-w-full max-h-full rounded-xl shadow-2xl object-contain" />
+  </div>
+
   <div id="remoteAudioContainer" class="hidden"></div>
   <div id="toast" class="fixed top-5 left-1/2 -translate-x-1/2 bg-gray-900/95 border border-gray-700 text-white text-sm px-4 py-2.5 rounded-xl shadow-2xl opacity-0 pointer-events-none transition-opacity duration-300 z-50"></div>
 
   <script>
     lucide.createIcons();
 
-    // Danh sách STUN + TURN đa cụm máy chủ (TCP/UDP cổng 80, 443, 3478) để xuyên NAT modem Việt Nam & 4G
     const RTC_CONFIG = {
       iceServers: [
         { urls: 'stun:stun.l.google.com:19302' },
@@ -252,7 +260,8 @@
       localPreviewStream: new MediaStream(),
       screenPreviewStream: null,
       peers: {},
-      peerStates: {},
+      audioSenders: {},
+      videoSenders: {},
       remoteStreams: {},
       participants: {},
       activeScreenUserId: null,
@@ -297,7 +306,6 @@
       showToast('Đã sao chép link mời! Gửi link này để người khác vào thẳng phòng.');
     }
 
-    // KHỞI TẠO THIẾT BỊ: Xử lý riêng Micro và Camera, báo rõ nguyên nhân nếu lỗi
     async function initLocalDevices() {
       const statusText = document.getElementById('lobbyStatusText');
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -306,17 +314,14 @@
         return;
       }
 
-      // 1. Thử lấy Micro
       try {
         const aStream = await navigator.mediaDevices.getUserMedia({ audio: true });
         state.audioTrack = aStream.getAudioTracks()[0];
         state.micOn = true;
       } catch (err) {
-        console.warn('Micro error:', err.name);
         state.micOn = false;
       }
 
-      // 2. Thử lấy Camera
       try {
         const vStream = await navigator.mediaDevices.getUserMedia({ video: true });
         state.videoTrack = vStream.getVideoTracks()[0];
@@ -327,7 +332,6 @@
         lobbyVideo.classList.remove('hidden');
         document.getElementById('lobbyAvatar').classList.add('hidden');
       } catch (err) {
-        console.warn('Camera error:', err.name);
         state.camOn = false;
       }
 
@@ -347,7 +351,7 @@
           state.audioTrack = aStream.getAudioTracks()[0];
           state.micOn = true;
         } catch (e) {
-          showToast('Lỗi Micro (' + e.name + '): Hãy bấm biểu tượng ổ khóa trên thanh địa chỉ để cho phép Micro.');
+          showToast('Lỗi Micro (' + e.name + '): Hãy kiểm tra quyền truy cập Micro.');
           return;
         }
       } else {
@@ -369,7 +373,7 @@
           lobbyVideo.classList.remove('hidden');
           document.getElementById('lobbyAvatar').classList.add('hidden');
         } catch (e) {
-          showToast('Lỗi Camera (' + e.name + '): Không tìm thấy Webcam hoặc đang bị ứng dụng khác chiếm.');
+          showToast('Lỗi Camera (' + e.name + '): Không tìm thấy Webcam.');
           return;
         }
       } else {
@@ -441,34 +445,31 @@
         setupLocalAudioAnalyzer();
       });
 
-      // Người mới vào chủ động khởi tạo PeerConnection tới những người đã ở sẵn trong phòng
+      // Người mới vào chủ động gửi Offer (với đủ cả 2 kênh Audio + Video Transceiver)
       state.socket.on('existing-users', async (existingUsers) => {
         for (const [peerId, userData] of Object.entries(existingUsers)) {
           state.participants[peerId] = { ...userData, isLocal: false, iceState: 'connecting' };
           if (userData.screen) state.activeScreenUserId = peerId;
-          const pc = createPeerConnection(peerId);
-          attachCurrentTracksToPeer(pc);
-          await sendOffer(peerId, pc);
+          const pc = await createPeerConnection(peerId, true);
+          const offer = await pc.createOffer();
+          await pc.setLocalDescription(offer);
+          state.socket.emit('webrtc-offer', {
+            targetId: peerId,
+            sdp: pc.localDescription
+          });
         }
         renderParticipants();
       });
 
-      // Khi có người mới vào phòng -> Tạo sẵn PeerConnection và đính kèm track hiện tại của mình
       state.socket.on('user-joined', ({ socketId, userData }) => {
         state.participants[socketId] = { ...userData, isLocal: false, iceState: 'connecting' };
         showToast(`${userData.name} đã tham gia phòng họp`);
-        const pc = createPeerConnection(socketId);
-        attachCurrentTracksToPeer(pc);
         renderParticipants();
       });
 
-      // Xử lý Offer nhận được (Hỗ trợ cả lần đầu lẫn Renegotiation khi bật Share màn hình / Cam)
+      // Người ở sẵn trong phòng nhận Offer và trả lời Answer (kèm kênh Video cố định)
       state.socket.on('webrtc-offer', async ({ senderId, sdp }) => {
-        let pc = state.peers[senderId];
-        if (!pc) {
-          pc = createPeerConnection(senderId);
-          attachCurrentTracksToPeer(pc);
-        }
+        const pc = await createPeerConnection(senderId, false);
         try {
           await pc.setRemoteDescription(new RTCSessionDescription(sdp));
           const answer = await pc.createAnswer();
@@ -478,7 +479,7 @@
             sdp: pc.localDescription
           });
         } catch (err) {
-          console.error('Lỗi xử lý Offer:', err);
+          console.error('Lỗi Offer/Answer:', err);
         }
       });
 
@@ -487,9 +488,7 @@
         if (pc && pc.signalingState === 'have-local-offer') {
           try {
             await pc.setRemoteDescription(new RTCSessionDescription(sdp));
-          } catch (err) {
-            console.error('Lỗi xử lý Answer:', err);
-          }
+          } catch (err) {}
         }
       });
 
@@ -514,9 +513,9 @@
         }
       });
 
-      state.socket.on('chat-message', ({ senderId, senderName, text, time }) => {
+      state.socket.on('chat-message', ({ senderId, senderName, text, image, time }) => {
         const isMe = senderId === state.socket.id;
-        appendChatBubble(isMe ? 'Bạn' : senderName, text, time, isMe);
+        appendChatBubble(isMe ? 'Bạn' : senderName, text, image, time, isMe);
         if (!isMe && state.activeSideTab !== 'chat') {
           document.getElementById('unreadBadge').classList.remove('hidden');
         }
@@ -533,6 +532,8 @@
           state.peers[socketId].close();
           delete state.peers[socketId];
         }
+        delete state.audioSenders[socketId];
+        delete state.videoSenders[socketId];
         delete state.remoteStreams[socketId];
         delete state.participants[socketId];
 
@@ -546,12 +547,27 @@
       });
     }
 
-    // TẠO KẾT NỐI WEBRTC CHUẨN VỚI RENEGOTIATION TỰ ĐỘNG
-    function createPeerConnection(peerId) {
+    // KHỞI TẠO KẾT NỐI P2P VỚI 2 TRANSCEIVER CỐ ĐỊNH (M-LINE 0: AUDIO, M-LINE 1: VIDEO)
+    async function createPeerConnection(peerId, isInitiator) {
       if (state.peers[peerId]) return state.peers[peerId];
 
       const pc = new RTCPeerConnection(RTC_CONFIG);
       state.peers[peerId] = pc;
+
+      // Chỉ người khởi tạo (Initiator) gọi addTransceiver; bên nhận sẽ tự khớp transceiver khi setRemoteDescription
+      if (isInitiator) {
+        const audioTrans = pc.addTransceiver('audio', { direction: 'sendrecv' });
+        const videoTrans = pc.addTransceiver('video', { direction: 'sendrecv' });
+        state.audioSenders[peerId] = audioTrans.sender;
+        state.videoSenders[peerId] = videoTrans.sender;
+
+        if (state.audioTrack) await audioTrans.sender.replaceTrack(state.audioTrack);
+        const activeVid = state.isSharingScreen && state.screenTrack ? state.screenTrack : state.videoTrack;
+        if (activeVid) await videoTrans.sender.replaceTrack(activeVid);
+      } else {
+        // Bên nhận lưu lại sender từ các transceiver được tạo ra sau khi nhận Offer
+        pc.ontrack = null; // Sẽ gán bên dưới
+      }
 
       pc.onicecandidate = (event) => {
         if (event.candidate) {
@@ -576,20 +592,30 @@
         renderParticipants();
       };
 
-      // Nhận track Audio & Video từ người ở xa
-      pc.ontrack = (event) => {
+      pc.ontrack = async (event) => {
+        // Lưu lại sender tương ứng của bên nhận để sau này replaceTrack khi Share màn hình
+        if (!isInitiator && event.transceiver) {
+          if (event.track.kind === 'audio') {
+            state.audioSenders[peerId] = event.transceiver.sender;
+            if (state.audioTrack && !event.transceiver.sender.track) {
+              await event.transceiver.sender.replaceTrack(state.audioTrack);
+            }
+          } else if (event.track.kind === 'video') {
+            state.videoSenders[peerId] = event.transceiver.sender;
+            const activeVid = state.isSharingScreen && state.screenTrack ? state.screenTrack : state.videoTrack;
+            if (activeVid && !event.transceiver.sender.track) {
+              await event.transceiver.sender.replaceTrack(activeVid);
+            }
+          }
+        }
+
         if (!state.remoteStreams[peerId]) {
           state.remoteStreams[peerId] = new MediaStream();
         }
         const remoteStream = state.remoteStreams[peerId];
-
-        // Xóa track cũ cùng loại (nếu có) trước khi thêm track mới
-        remoteStream.getTracks().forEach(t => {
-          if (t.kind === event.track.kind && t.id !== event.track.id) {
-            remoteStream.removeTrack(t);
-          }
-        });
-        remoteStream.addTrack(event.track);
+        if (!remoteStream.getTracks().includes(event.track)) {
+          remoteStream.addTrack(event.track);
+        }
 
         if (event.track.kind === 'audio') {
           let audioEl = document.getElementById(`audio-${peerId}`);
@@ -609,43 +635,35 @@
       return pc;
     }
 
-    // Đính kèm các track hiện có (Mic, Cam hoặc Màn hình) vào PeerConnection
-    function attachCurrentTracksToPeer(pc) {
-      const existingKinds = pc.getSenders().map(s => s.track?.kind).filter(Boolean);
-
-      if (state.audioTrack && !existingKinds.includes('audio')) {
-        pc.addTrack(state.audioTrack, new MediaStream([state.audioTrack]));
-      }
-
-      const activeVid = state.isSharingScreen && state.screenTrack ? state.screenTrack : state.videoTrack;
-      if (activeVid && !existingKinds.includes('video')) {
-        pc.addTrack(activeVid, new MediaStream([activeVid]));
-      }
-    }
-
-    async function sendOffer(peerId, pc) {
-      try {
-        const offer = await pc.createOffer();
-        await pc.setLocalDescription(offer);
-        state.socket.emit('webrtc-offer', {
-          targetId: peerId,
-          sdp: pc.localDescription
-        });
-      } catch (err) {
-        console.error('Lỗi gửi Offer:', err);
-      }
-    }
-
-    // CẬP NHẬT TRACK VIDEO CHO TẤT CẢ NGƯỜI TRONG PHÒNG VÀ TỰ ĐỘNG GỬI OFFER LẠI NẾU CẦN
+    // THAY TRACK VIDEO TỨC THÌ CHO MỌI PEER (KHÔNG CẦN TẠO LẠI OFFER)
     async function syncVideoTrackToAllPeers(newVideoTrack) {
       for (const [peerId, pc] of Object.entries(state.peers)) {
-        const videoSender = pc.getSenders().find(s => s.track && s.track.kind === 'video');
-        if (videoSender) {
-          await videoSender.replaceTrack(newVideoTrack);
-        } else if (newVideoTrack) {
-          // Trường hợp trước đó chưa có kênh video (ví dụ máy không có webcam, giờ mới bấm Share màn hình)
-          pc.addTrack(newVideoTrack, new MediaStream([newVideoTrack]));
-          await sendOffer(peerId, pc);
+        let sender = state.videoSenders[peerId];
+        if (!sender) {
+          const videoTrans = pc.getTransceivers().find(t => t.receiver?.track?.kind === 'video');
+          if (videoTrans) {
+            sender = videoTrans.sender;
+            state.videoSenders[peerId] = sender;
+          }
+        }
+        if (sender) {
+          await sender.replaceTrack(newVideoTrack);
+        }
+      }
+    }
+
+    async function syncAudioTrackToAllPeers(newAudioTrack) {
+      for (const [peerId, pc] of Object.entries(state.peers)) {
+        let sender = state.audioSenders[peerId];
+        if (!sender) {
+          const audioTrans = pc.getTransceivers().find(t => t.receiver?.track?.kind === 'audio');
+          if (audioTrans) {
+            sender = audioTrans.sender;
+            state.audioSenders[peerId] = sender;
+          }
+        }
+        if (sender) {
+          await sender.replaceTrack(newAudioTrack);
         }
       }
     }
@@ -693,7 +711,6 @@
       }
       state.participants[state.socket.id].screen = false;
 
-      // Trả về Camera (nếu có) hoặc null
       await syncVideoTrackToAllPeers(state.videoTrack || null);
 
       state.socket.emit('update-state', { screen: false });
@@ -708,13 +725,10 @@
           const aStream = await navigator.mediaDevices.getUserMedia({ audio: true });
           state.audioTrack = aStream.getAudioTracks()[0];
           state.micOn = true;
-          for (const [peerId, pc] of Object.entries(state.peers)) {
-            pc.addTrack(state.audioTrack, new MediaStream([state.audioTrack]));
-            await sendOffer(peerId, pc);
-          }
+          await syncAudioTrackToAllPeers(state.audioTrack);
           setupLocalAudioAnalyzer();
         } catch (e) {
-          showToast('Lỗi Micro (' + e.name + '): Hãy kiểm tra lại quyền truy cập Micro của trình duyệt.');
+          showToast('Lỗi Micro (' + e.name + '): Hãy kiểm tra lại quyền truy cập Micro.');
           return;
         }
       } else {
@@ -790,14 +804,21 @@
 
       if (state.activeScreenUserId && state.participants[state.activeScreenUserId]) {
         const presenter = state.participants[state.activeScreenUserId];
+        // Hiện khung trình chiếu TRƯỚC khi gán srcObject và gọi play()
         stageContainer.classList.remove('hidden');
         document.getElementById('stageLabel').textContent = `${presenter.name} đang chia sẻ màn hình`;
 
         if (presenter.isLocal) {
-          stageVideo.srcObject = state.screenPreviewStream;
+          if (stageVideo.srcObject !== state.screenPreviewStream) {
+            stageVideo.srcObject = state.screenPreviewStream;
+          }
+          stageVideo.play().catch(() => {});
           document.getElementById('stopShareOverlayBtn').classList.remove('hidden');
         } else {
-          stageVideo.srcObject = state.remoteStreams[presenter.id] || null;
+          const remoteStream = state.remoteStreams[presenter.id] || null;
+          if (stageVideo.srcObject !== remoteStream) {
+            stageVideo.srcObject = remoteStream;
+          }
           stageVideo.play().catch(() => {});
           document.getElementById('stopShareOverlayBtn').classList.add('hidden');
         }
@@ -823,7 +844,8 @@
 
         const stream = user.isLocal ? state.localPreviewStream : state.remoteStreams[user.id];
         const hasVideoTrack = stream && stream.getVideoTracks().length > 0;
-        const showVideo = hasVideoTrack && (user.video || user.screen);
+        // Trên thẻ thành viên nhỏ, chỉ hiện video nếu người đó bật Camera (màn hình share đã hiện ở khung lớn)
+        const showVideo = hasVideoTrack && user.video && !user.screen;
 
         if (showVideo) {
           const vid = document.createElement('video');
@@ -831,14 +853,14 @@
           vid.playsInline = true;
           vid.muted = true;
           vid.srcObject = stream;
-          vid.className = `w-full h-full object-cover ${user.isLocal && !user.screen ? 'mirror' : ''}`;
+          vid.className = `w-full h-full object-cover ${user.isLocal ? 'mirror' : ''}`;
           card.appendChild(vid);
           vid.play().catch(() => {});
         } else {
           const initial = user.name.charAt(0).toUpperCase();
           const connLabel = !user.isLocal && user.iceState && user.iceState !== 'connected' && user.iceState !== 'completed'
             ? `<span class="text-[11px] text-amber-400 mt-2">Đang đồng bộ P2P (${user.iceState})...</span>`
-            : '';
+            : (user.screen ? `<span class="text-[11px] text-blue-400 mt-2">Đang trình chiếu màn hình</span>` : '');
           card.innerHTML += `
             <div class="flex flex-col items-center">
               <div class="w-16 h-16 rounded-full bg-gradient-to-tr from-indigo-600 to-blue-500 flex items-center justify-center text-2xl font-bold text-white shadow-md">
@@ -930,15 +952,88 @@
       input.value = '';
     }
 
-    function appendChatBubble(sender, text, time, isMe) {
+    function handleImageFileSelect(event) {
+      const file = event.target.files?.[0];
+      if (file) compressAndSendImage(file);
+      event.target.value = '';
+    }
+
+    function handleChatPaste(event) {
+      const items = event.clipboardData?.items;
+      if (!items) return;
+      for (const item of items) {
+        if (item.type.startsWith('image/')) {
+          event.preventDefault();
+          const file = item.getAsFile();
+          if (file) compressAndSendImage(file);
+          break;
+        }
+      }
+    }
+
+    function compressAndSendImage(file) {
+      if (!state.socket) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+          const maxDim = 1280;
+          let w = img.width;
+          let h = img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w > h) {
+              h = Math.round((h * maxDim) / w);
+              w = maxDim;
+            } else {
+              w = Math.round((w * maxDim) / h);
+              h = maxDim;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+
+          const time = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+          state.socket.emit('chat-message', {
+            senderName: state.myName,
+            image: dataUrl,
+            time
+          });
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function openLightbox(src) {
+      document.getElementById('lightboxImg').src = src;
+      document.getElementById('imageLightbox').classList.remove('hidden');
+    }
+
+    function closeLightbox() {
+      document.getElementById('imageLightbox').classList.add('hidden');
+      document.getElementById('lightboxImg').src = '';
+    }
+
+    function appendChatBubble(sender, text, image, time, isMe) {
       const container = document.getElementById('chatMessages');
       const div = document.createElement('div');
       div.className = `flex flex-col ${isMe ? 'items-end' : 'items-start'}`;
+
+      let contentHtml = '';
+      if (image) {
+        contentHtml += `<img src="${image}" onclick="openLightbox(this.src)" class="max-w-[220px] max-h-[240px] rounded-xl cursor-zoom-in border border-gray-700/60 object-cover ${text ? 'mb-1.5' : ''}" />`;
+      }
+      if (text) {
+        contentHtml += `<div class="px-3.5 py-2 rounded-2xl max-w-[85%] break-words ${isMe ? 'bg-blue-600 text-white rounded-br-sm' : 'bg-gray-800 text-gray-100 rounded-bl-sm'}">${text.replace(/</g, '&lt;')}</div>`;
+      }
+
       div.innerHTML = `
         <span class="text-[11px] text-gray-400 mb-1 px-1">${sender} • ${time}</span>
-        <div class="px-3.5 py-2 rounded-2xl max-w-[85%] break-words ${isMe ? 'bg-blue-600 text-white rounded-br-sm' : 'bg-gray-800 text-gray-100 rounded-bl-sm'}">
-          ${text.replace(/</g, '&lt;')}
-        </div>
+        ${contentHtml}
       `;
       container.appendChild(div);
       container.scrollTop = container.scrollHeight;
