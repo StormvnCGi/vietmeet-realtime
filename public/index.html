@@ -171,58 +171,68 @@
       </aside>
     </div>
 
-    <footer class="h-16 sm:h-20 px-2 sm:px-4 bg-[#16191f] border-t border-gray-800/80 flex items-center justify-between shrink-0 z-20">
+    <footer class="h-16 sm:h-20 px-3 sm:px-4 bg-[#16191f] border-t border-gray-800/80 flex items-center justify-between shrink-0 z-20">
       <div class="hidden lg:flex items-center gap-2 text-xs text-gray-400 w-56">
         <span id="connDot" class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
         <span id="connStatusText">Đang kết nối máy chủ...</span>
       </div>
 
-      <div class="flex items-center justify-center gap-1.5 sm:gap-2.5 w-full lg:w-auto overflow-x-auto no-scrollbar">
-        <button id="micBtn" onclick="toggleMic()" class="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition shrink-0" title="Bật/Tắt Micro">
-          <i data-lucide="mic" class="w-4 h-4 sm:w-5 sm:h-5 text-white"></i>
+      <div class="flex items-center justify-center gap-3 sm:gap-2.5 w-full lg:w-auto">
+        <!-- 3 nút chính luôn hiện -->
+        <button id="micBtn" onclick="toggleMic()" class="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition shrink-0" title="Bật/Tắt Micro">
+          <i data-lucide="mic" class="w-5 h-5 text-white"></i>
         </button>
 
-        <button id="speakerBtn" onclick="toggleSpeaker()" class="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition shrink-0" title="Bật/Tắt Loa phòng họp">
-          <i data-lucide="volume-2" class="w-4 h-4 sm:w-5 sm:h-5 text-emerald-400"></i>
+        <button id="speakerBtn" onclick="toggleSpeaker()" class="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition shrink-0" title="Bật/Tắt Loa phòng họp">
+          <i data-lucide="volume-2" class="w-5 h-5 text-emerald-400"></i>
         </button>
 
-        <button id="camBtn" onclick="toggleCam()" class="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition shrink-0" title="Bật/Tắt Camera">
-          <i data-lucide="video" class="w-4 h-4 sm:w-5 sm:h-5 text-white"></i>
+        <button id="camBtn" onclick="toggleCam()" class="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition shrink-0" title="Bật/Tắt Camera">
+          <i data-lucide="video" class="w-5 h-5 text-white"></i>
         </button>
 
-        <button id="screenBtn" onclick="toggleScreenShare()" class="w-10 h-10 sm:w-auto sm:h-12 sm:px-4 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center gap-2 transition text-sm font-medium shrink-0" title="Chia sẻ màn hình">
-          <i data-lucide="monitor-up" class="w-4 h-4 sm:w-5 sm:h-5 text-blue-400"></i>
-          <span class="hidden sm:inline">Chia sẻ màn hình</span>
-        </button>
-
-        <div class="relative shrink-0">
-          <button onclick="toggleReactionMenu()" class="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition" title="Thả cảm xúc">
-            <i data-lucide="smile" class="w-4 h-4 sm:w-5 sm:h-5 text-amber-400"></i>
+        <!-- Nhóm nút phụ: Hiện thẳng hàng trên PC, gom vào menu nổi trên điện thoại -->
+        <div id="moreMenu" class="hidden sm:flex items-center gap-2.5 fixed sm:static bottom-20 left-1/2 -translate-x-1/2 sm:translate-x-0 bg-gray-900/95 sm:bg-transparent border border-gray-700 sm:border-0 px-3.5 py-2.5 sm:p-0 rounded-2xl sm:rounded-none shadow-2xl sm:shadow-none z-50">
+          <button id="screenBtn" onclick="toggleScreenShare(); closeMoreMenu()" class="w-11 h-11 sm:w-auto sm:h-12 sm:px-4 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center gap-2 transition text-sm font-medium shrink-0" title="Chia sẻ màn hình">
+            <i data-lucide="monitor-up" class="w-5 h-5 text-blue-400"></i>
+            <span class="hidden sm:inline">Chia sẻ màn hình</span>
           </button>
-          <div id="reactionMenu" class="hidden absolute bottom-14 left-1/2 -translate-x-1/2 bg-gray-900 border border-gray-700 rounded-full px-3 py-1.5 flex items-center gap-2 shadow-2xl z-50">
-            <button onclick="emitReaction('👍')" class="hover:scale-125 transition text-xl">👍</button>
-            <button onclick="emitReaction('❤️')" class="hover:scale-125 transition text-xl">❤️</button>
-            <button onclick="emitReaction('👏')" class="hover:scale-125 transition text-xl">👏</button>
-            <button onclick="emitReaction('😂')" class="hover:scale-125 transition text-xl">😂</button>
-            <button onclick="emitReaction('🎉')" class="hover:scale-125 transition text-xl">🎉</button>
+
+          <div class="relative shrink-0">
+            <button onclick="toggleReactionMenu()" class="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition" title="Thả cảm xúc">
+              <i data-lucide="smile" class="w-5 h-5 text-amber-400"></i>
+            </button>
+            <div id="reactionMenu" class="hidden absolute bottom-14 left-1/2 -translate-x-1/2 bg-gray-900 border border-gray-700 rounded-full px-3 py-1.5 flex items-center gap-2 shadow-2xl z-50">
+              <button onclick="emitReaction('👍'); closeMoreMenu()" class="hover:scale-125 transition text-xl">👍</button>
+              <button onclick="emitReaction('❤️'); closeMoreMenu()" class="hover:scale-125 transition text-xl">❤️</button>
+              <button onclick="emitReaction('👏'); closeMoreMenu()" class="hover:scale-125 transition text-xl">👏</button>
+              <button onclick="emitReaction('😂'); closeMoreMenu()" class="hover:scale-125 transition text-xl">😂</button>
+              <button onclick="emitReaction('🎉'); closeMoreMenu()" class="hover:scale-125 transition text-xl">🎉</button>
+            </div>
           </div>
+
+          <button id="handBtn" onclick="toggleHand(); closeMoreMenu()" class="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition shrink-0" title="Giơ tay phát biểu">
+            <i data-lucide="hand" class="w-5 h-5 text-gray-200"></i>
+          </button>
+
+          <button onclick="openSideTab('chat'); closeMoreMenu()" class="relative w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition shrink-0" title="Tin nhắn & Gửi ảnh">
+            <i data-lucide="message-square" class="w-5 h-5 text-gray-200"></i>
+            <span id="unreadBadge" class="hidden absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-blue-500"></span>
+          </button>
+
+          <button onclick="openSettingsModal(); closeMoreMenu()" class="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition shrink-0" title="Cài đặt Micro, Loa & Camera">
+            <i data-lucide="settings" class="w-5 h-5 text-blue-400"></i>
+          </button>
         </div>
 
-        <button id="handBtn" onclick="toggleHand()" class="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition shrink-0" title="Giơ tay phát biểu">
-          <i data-lucide="hand" class="w-4 h-4 sm:w-5 sm:h-5 text-gray-200"></i>
+        <!-- Nút Thêm (⋮) chỉ hiện trên điện thoại -->
+        <button onclick="toggleMoreMenu()" class="sm:hidden w-11 h-11 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition shrink-0" title="Thêm tùy chọn">
+          <i data-lucide="more-vertical" class="w-5 h-5 text-gray-200"></i>
         </button>
 
-        <button onclick="openSideTab('chat')" class="relative w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition shrink-0" title="Tin nhắn & Gửi ảnh">
-          <i data-lucide="message-square" class="w-4 h-4 sm:w-5 sm:h-5 text-gray-200"></i>
-          <span id="unreadBadge" class="hidden absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-blue-500"></span>
-        </button>
-
-        <button onclick="openSettingsModal()" class="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition shrink-0" title="Cài đặt Micro, Loa & Camera">
-          <i data-lucide="settings" class="w-4 h-4 sm:w-5 sm:h-5 text-blue-400"></i>
-        </button>
-
-        <button onclick="leaveMeeting()" class="w-10 h-10 sm:w-auto sm:h-12 sm:px-5 rounded-full bg-red-600 hover:bg-red-500 text-white font-semibold flex items-center justify-center gap-2 transition shadow-lg shadow-red-600/20 shrink-0" title="Rời phòng">
-          <i data-lucide="phone-off" class="w-4 h-4 sm:w-5 sm:h-5"></i>
+        <!-- Nút Rời phòng -->
+        <button onclick="leaveMeeting()" class="w-11 h-11 sm:w-auto sm:h-12 sm:px-5 rounded-full bg-red-600 hover:bg-red-500 text-white font-semibold flex items-center justify-center gap-2 transition shadow-lg shadow-red-600/20 shrink-0" title="Rời phòng">
+          <i data-lucide="phone-off" class="w-5 h-5"></i>
           <span class="hidden sm:inline">Rời phòng</span>
         </button>
       </div>
