@@ -28,7 +28,6 @@
     .speaking-ring {
       box-shadow: 0 0 0 2.5px #3b82f6, 0 0 18px rgba(59, 130, 246, 0.45);
     }
-    /* Ẩn thanh cuộn nhưng vẫn vuốt mượt trên mobile */
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
   </style>
@@ -94,7 +93,6 @@
 
   <!-- MÀN HÌNH 2: PHÒNG HỌP CHÍNH -->
   <div id="meetingScreen" class="hidden flex-1 flex flex-col h-full overflow-hidden">
-    <!-- Thanh tiêu đề gọn gàng trên cả Mobile & Desktop -->
     <header class="h-14 px-3 sm:px-5 bg-[#16191f] border-b border-gray-800/80 flex items-center justify-between gap-2 shrink-0">
       <div class="flex items-center gap-2 min-w-0">
         <div class="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-blue-600 flex items-center justify-center font-bold text-white shrink-0 text-sm">V</div>
@@ -113,7 +111,6 @@
       </div>
     </header>
 
-    <!-- Khu vực trung tâm: Xếp dọc trên Mobile (flex-col), Xếp ngang trên PC (lg:flex-row) -->
     <div class="flex-1 flex overflow-hidden relative">
       <main id="videoStage" class="flex-1 p-2.5 sm:p-4 flex flex-col lg:flex-row gap-2.5 sm:gap-4 overflow-hidden relative">
         <!-- Khung trình chiếu chia sẻ màn hình -->
@@ -133,7 +130,7 @@
         <div id="reactionLayer" class="pointer-events-none absolute inset-0 overflow-hidden z-30"></div>
       </main>
 
-      <!-- Bảng Chat & Thành viên (Full màn hình trên Mobile, Sidebar trên Desktop) -->
+      <!-- Bảng Chat & Thành viên -->
       <aside id="sidePanel" class="hidden fixed inset-0 sm:static sm:inset-auto w-full sm:w-96 bg-[#16191f] sm:border-l border-gray-800 flex flex-col shrink-0 z-40">
         <div class="h-14 sm:h-12 px-4 border-b border-gray-800 flex items-center justify-between bg-[#16191f]">
           <div class="flex gap-1 bg-gray-900 p-1 rounded-lg">
@@ -168,7 +165,7 @@
       </aside>
     </div>
 
-    <!-- Thanh điều khiển dưới cùng: Tất cả nút đều nằm gọn trong màn hình điện thoại -->
+    <!-- Thanh điều khiển dưới cùng -->
     <footer class="h-16 sm:h-20 px-2 sm:px-4 bg-[#16191f] border-t border-gray-800/80 flex items-center justify-between shrink-0 z-20">
       <div class="hidden lg:flex items-center gap-2 text-xs text-gray-400 w-56">
         <span id="connDot" class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
@@ -206,7 +203,6 @@
           <i data-lucide="hand" class="w-4 h-4 sm:w-5 sm:h-5 text-gray-200"></i>
         </button>
 
-        <!-- Nút Chat hiển thị ngay trên thanh công cụ cho cả Mobile & Desktop -->
         <button onclick="openSideTab('chat')" class="relative w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition shrink-0" title="Tin nhắn & Gửi ảnh">
           <i data-lucide="message-square" class="w-4 h-4 sm:w-5 sm:h-5 text-gray-200"></i>
           <span id="unreadBadge" class="hidden absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-blue-500"></span>
@@ -237,6 +233,12 @@
   <script>
     lucide.createIcons();
 
+    // =========================================================================
+    // DÁN USERNAME VÀ CREDENTIAL (PASSWORD) METERED CỦA BẠN VÀO 4 CHỖ DƯỚI ĐÂY
+    // =========================================================================
+    const TURN_USER = 'DÁN_USERNAME_CỦA_BẠN_VÀO_ĐÂY';
+    const TURN_PASS = 'DÁN_CREDENTIAL_CỦA_BẠN_VÀO_ĐÂY';
+
     const RTC_CONFIG = {
       iceServers: [
         { urls: 'stun:stun.l.google.com:19302' },
@@ -263,6 +265,12 @@
         }
       ],
       iceCandidatePoolSize: 10
+    };
+
+    const AUDIO_CONSTRAINTS = {
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: false
     };
 
     function createDummyVideoTrack() {
@@ -347,13 +355,7 @@
       }
 
       try {
-        const aStream = await navigator.mediaDevices.getUserMedia({
-          audio: {
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true
-          }
-        });
+        const aStream = await navigator.mediaDevices.getUserMedia({ audio: AUDIO_CONSTRAINTS });
         state.audioTrack = aStream.getAudioTracks()[0];
         state.micOn = true;
       } catch (err) {
@@ -383,24 +385,21 @@
     }
 
     async function toggleLobbyMic() {
-      if (!state.audioTrack) {
+      if (!state.micOn) {
         try {
-        const aStream = await navigator.mediaDevices.getUserMedia({
-          audio: {
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true
-          }
-        });
-        state.audioTrack = aStream.getAudioTracks()[0];
-        state.micOn = true;
+          const aStream = await navigator.mediaDevices.getUserMedia({ audio: AUDIO_CONSTRAINTS });
+          state.audioTrack = aStream.getAudioTracks()[0];
+          state.micOn = true;
         } catch (e) {
           showToast('Lỗi Micro (' + e.name + '): Hãy cấp quyền Micro cho trình duyệt.');
           return;
         }
       } else {
-        state.micOn = !state.micOn;
-        state.audioTrack.enabled = state.micOn;
+        state.micOn = false;
+        if (state.audioTrack) {
+          state.audioTrack.stop();
+          state.audioTrack = null;
+        }
       }
       updateLobbyButtons();
     }
@@ -492,14 +491,14 @@
 
         updateControlButtons();
         renderParticipants();
-        setupLocalAudioAnalyzer();
+        if (state.audioTrack) setupLocalAudioAnalyzer();
       });
 
       state.socket.on('existing-users', async (existingUsers) => {
         for (const [peerId, userData] of Object.entries(existingUsers)) {
           state.participants[peerId] = { ...userData, isLocal: false, iceState: 'connecting' };
           if (userData.screen) state.activeScreenUserId = peerId;
-          const pc = createPeerConnection(peerId);
+          const pc = createPeerConnection(peerId, true);
           await sendOffer(peerId, pc);
         }
         renderParticipants();
@@ -508,14 +507,21 @@
       state.socket.on('user-joined', ({ socketId, userData }) => {
         state.participants[socketId] = { ...userData, isLocal: false, iceState: 'connecting' };
         showToast(`${userData.name} đã tham gia phòng họp`);
-        createPeerConnection(socketId);
+        createPeerConnection(socketId, false);
         renderParticipants();
       });
 
       state.socket.on('webrtc-offer', async ({ senderId, sdp }) => {
-        const pc = createPeerConnection(senderId);
+        const pc = createPeerConnection(senderId, false);
         try {
           await pc.setRemoteDescription(new RTCSessionDescription(sdp));
+          const audioTrans = pc.getTransceivers().find(t => t.receiver?.track?.kind === 'audio');
+          if (audioTrans) {
+            state.audioSenders[senderId] = audioTrans.sender;
+            if (state.audioTrack && state.micOn) {
+              await audioTrans.sender.replaceTrack(state.audioTrack);
+            }
+          }
           const answer = await pc.createAnswer();
           await pc.setLocalDescription(answer);
           state.socket.emit('webrtc-answer', {
@@ -589,17 +595,19 @@
       });
     }
 
-    function createPeerConnection(peerId) {
+    function createPeerConnection(peerId, isInitiator = false) {
       if (state.peers[peerId]) return state.peers[peerId];
 
       const pc = new RTCPeerConnection(RTC_CONFIG);
       state.peers[peerId] = pc;
 
       const mediaStream = new MediaStream();
-      const audioTrans = pc.addTransceiver('audio', { direction: 'sendrecv' });
-      state.audioSenders[peerId] = audioTrans.sender;
-      if (state.audioTrack && state.micOn) {
-        audioTrans.sender.replaceTrack(state.audioTrack);
+      if (isInitiator) {
+        const audioTrans = pc.addTransceiver('audio', { direction: 'sendrecv' });
+        state.audioSenders[peerId] = audioTrans.sender;
+        if (state.audioTrack && state.micOn) {
+          audioTrans.sender.replaceTrack(state.audioTrack);
+        }
       }
 
       const initialVideoTrack = getActiveOutgoingVideoTrack();
@@ -625,9 +633,12 @@
         if (iceState === 'connected' || iceState === 'completed') {
           document.getElementById('connDot').className = 'w-2 h-2 rounded-full bg-emerald-500';
           document.getElementById('connStatusText').textContent = 'WebRTC P2P Đã thông tuyến';
-        } else if (iceState === 'failed' || iceState === 'disconnected') {
+        } else if (iceState === 'disconnected') {
           document.getElementById('connDot').className = 'w-2 h-2 rounded-full bg-amber-500';
-          document.getElementById('connStatusText').textContent = 'Đang khôi phục P2P...';
+          document.getElementById('connStatusText').textContent = 'Mạng yếu, đang giữ kết nối...';
+        } else if (iceState === 'failed') {
+          document.getElementById('connDot').className = 'w-2 h-2 rounded-full bg-red-500';
+          document.getElementById('connStatusText').textContent = 'Đang nối lại P2P...';
           try {
             const offer = await pc.createOffer({ iceRestart: true });
             await pc.setLocalDescription(offer);
@@ -751,13 +762,7 @@
     async function toggleMic() {
       if (!state.micOn) {
         try {
-          const aStream = await navigator.mediaDevices.getUserMedia({
-            audio: {
-              echoCancellation: true,
-              noiseSuppression: true,
-              autoGainControl: false
-            }
-          });
+          const aStream = await navigator.mediaDevices.getUserMedia({ audio: AUDIO_CONSTRAINTS });
           state.audioTrack = aStream.getAudioTracks()[0];
           state.micOn = true;
 
@@ -877,7 +882,6 @@
           document.getElementById('stopShareOverlayBtn').classList.add('hidden');
         }
 
-        // Responsive: Dải ngang trên Mobile (grid-cols-2), Cột dọc trên Desktop (lg:w-72)
         grid.className = 'flex-1 lg:flex-initial lg:w-72 grid grid-cols-2 lg:flex lg:flex-col gap-2.5 sm:gap-3 overflow-y-auto no-scrollbar shrink-0';
       } else {
         stageContainer.classList.add('hidden');
@@ -942,7 +946,9 @@
       lucide.createIcons();
     }
 
+    let localAnalyzerInterval = null;
     function setupLocalAudioAnalyzer() {
+      if (localAnalyzerInterval) clearInterval(localAnalyzerInterval);
       if (!state.audioTrack) return;
       try {
         const audioCtx = new AudioContext();
@@ -952,7 +958,7 @@
         source.connect(analyser);
         const dataArray = new Uint8Array(analyser.frequencyBinCount);
 
-        setInterval(() => {
+        localAnalyzerInterval = setInterval(() => {
           const myCard = document.getElementById(`card-${state.socket?.id}`);
           if (!myCard) return;
           if (!state.micOn) {
