@@ -6,7 +6,6 @@
   <title>VietMeet Live - Phòng họp trực tuyến WebRTC</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
-  <!-- Thư viện Socket.IO Client tự động phục vụ từ server.js -->
   <script src="/socket.io/socket.io.js"></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
@@ -32,16 +31,16 @@
 </head>
 <body class="h-screen w-screen flex flex-col select-none">
 
-  <!-- MÀN HÌNH 1: SẢNH CHỜ (PRE-JOIN LOBBY) -->
+  <!-- MÀN HÌNH 1: SẢNH CHỜ -->
   <div id="lobbyScreen" class="flex-1 flex flex-col lg:flex-row items-center justify-center p-6 gap-8 bg-[#111317]">
     <div class="w-full max-w-xl flex flex-col gap-3">
       <div class="relative aspect-video bg-[#1b1e24] rounded-2xl overflow-hidden border border-gray-800 shadow-2xl flex items-center justify-center">
         <video id="lobbyVideo" autoplay muted playsinline class="w-full h-full object-cover mirror hidden"></video>
-        <div id="lobbyAvatar" class="flex flex-col items-center gap-3">
+        <div id="lobbyAvatar" class="flex flex-col items-center gap-3 px-4 text-center">
           <div class="w-24 h-24 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center text-3xl font-bold shadow-lg">
             <span id="lobbyInitials">B</span>
           </div>
-          <p class="text-sm text-gray-400">Camera đang tắt</p>
+          <p id="lobbyStatusText" class="text-sm text-gray-400">Đang kiểm tra Micro & Camera...</p>
         </div>
 
         <div class="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-3 bg-gray-900/85 backdrop-blur-md px-4 py-2 rounded-full border border-gray-700/70">
@@ -75,7 +74,7 @@
         <div class="flex gap-2">
           <input id="roomCodeInput" type="text"
             class="flex-1 bg-[#111317] border border-gray-700 focus:border-blue-500 rounded-xl px-4 py-2.5 text-sm font-mono text-blue-300 outline-none" />
-          <button onclick="copyInviteLink()" class="px-3.5 py-2.5 bg-gray-800 hover:bg-gray-700 rounded-xl text-sm font-medium flex items-center gap-1.5 transition" title="Sao chép link mời">
+          <button onclick="copyInviteLink()" class="px-3.5 py-2.5 bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/40 text-blue-300 rounded-xl text-sm font-medium flex items-center gap-1.5 transition" title="Sao chép link mời">
             <i data-lucide="link" class="w-4 h-4"></i>
             <span>Link mời</span>
           </button>
@@ -91,15 +90,14 @@
 
   <!-- MÀN HÌNH 2: PHÒNG HỌP CHÍNH -->
   <div id="meetingScreen" class="hidden flex-1 flex flex-col h-full overflow-hidden">
-    <!-- Thanh tiêu đề -->
     <header class="h-14 px-5 bg-[#16191f] border-b border-gray-800/80 flex items-center justify-between shrink-0">
       <div class="flex items-center gap-3">
         <div class="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center font-bold text-white">V</div>
         <span class="font-semibold text-gray-100">VietMeet</span>
         <span class="text-gray-600">|</span>
-        <button onclick="copyInviteLink()" class="flex items-center gap-1.5 text-xs bg-gray-800/90 hover:bg-gray-700 px-2.5 py-1 rounded-md text-gray-300 font-mono transition">
-          <span id="headerRoomCode"></span>
-          <i data-lucide="copy" class="w-3.5 h-3.5 text-blue-400"></i>
+        <button onclick="copyInviteLink()" class="flex items-center gap-1.5 text-xs bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/30 px-3 py-1.5 rounded-md text-blue-300 font-medium transition">
+          <i data-lucide="link" class="w-3.5 h-3.5"></i>
+          <span>Sao chép link mời (<span id="headerRoomCode" class="font-mono"></span>)</span>
         </button>
       </div>
       <div class="flex items-center gap-3 text-xs text-gray-400">
@@ -108,12 +106,10 @@
       </div>
     </header>
 
-    <!-- Khu vực trung tâm -->
     <div class="flex-1 flex overflow-hidden relative">
       <main id="videoStage" class="flex-1 p-4 flex gap-4 overflow-hidden relative">
-        <!-- Vùng trình chiếu khi có người chia sẻ màn hình hoặc ghim -->
         <div id="stageContainer" class="hidden flex-1 bg-[#181b20] rounded-2xl border border-gray-800 relative overflow-hidden flex items-center justify-center">
-          <video id="stageVideo" autoplay playsinline class="w-full h-full object-contain bg-black"></video>
+          <video id="stageVideo" autoplay playsinline muted class="w-full h-full object-contain bg-black"></video>
           <div class="absolute top-3 left-3 bg-gray-900/85 backdrop-blur-md px-3 py-1.5 rounded-lg text-xs font-medium text-blue-300 flex items-center gap-2 border border-gray-700/60">
             <i data-lucide="monitor-up" class="w-4 h-4"></i>
             <span id="stageLabel">Đang trình chiếu</span>
@@ -123,12 +119,10 @@
           </button>
         </div>
 
-        <!-- Lưới Video người tham gia -->
         <div id="videoGrid" class="flex-1 grid gap-3 auto-rows-fr overflow-y-auto"></div>
         <div id="reactionLayer" class="pointer-events-none absolute inset-0 overflow-hidden z-30"></div>
       </main>
 
-      <!-- Thanh bên: Chat & Thành viên -->
       <aside id="sidePanel" class="hidden w-80 sm:w-96 bg-[#16191f] border-l border-gray-800 flex flex-col shrink-0 z-20">
         <div class="h-12 px-4 border-b border-gray-800 flex items-center justify-between">
           <div class="flex gap-1 bg-gray-900 p-1 rounded-lg">
@@ -158,11 +152,10 @@
       </aside>
     </div>
 
-    <!-- Thanh điều khiển dưới cùng -->
     <footer class="h-20 px-4 bg-[#16191f] border-t border-gray-800/80 flex items-center justify-between shrink-0 z-20">
-      <div class="hidden md:flex items-center gap-2 text-xs text-gray-400 w-44">
-        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-        <span>WebRTC P2P Đã kết nối</span>
+      <div class="hidden md:flex items-center gap-2 text-xs text-gray-400 w-56">
+        <span id="connDot" class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+        <span id="connStatusText">Đang kết nối máy chủ...</span>
       </div>
 
       <div class="flex items-center gap-2.5 sm:gap-3 mx-auto">
@@ -202,7 +195,7 @@
         </button>
       </div>
 
-      <div class="flex items-center justify-end gap-2 w-auto md:w-44">
+      <div class="flex items-center justify-end gap-2 w-auto md:w-56">
         <button onclick="openSideTab('chat')" class="relative w-11 h-11 rounded-xl bg-gray-800/80 hover:bg-gray-700 flex items-center justify-center transition" title="Tin nhắn">
           <i data-lucide="message-square" class="w-5 h-5 text-gray-200"></i>
           <span id="unreadBadge" class="hidden absolute top-2 right-2 w-2.5 h-2.5 rounded-full bg-blue-500"></span>
@@ -214,40 +207,60 @@
     </footer>
   </div>
 
-  <!-- Toast thông báo -->
+  <div id="remoteAudioContainer" class="hidden"></div>
   <div id="toast" class="fixed top-5 left-1/2 -translate-x-1/2 bg-gray-900/95 border border-gray-700 text-white text-sm px-4 py-2.5 rounded-xl shadow-2xl opacity-0 pointer-events-none transition-opacity duration-300 z-50"></div>
 
   <script>
     lucide.createIcons();
 
-    // Cấu hình STUN servers của Google để kết nối xuyên NAT/Router
+    // Danh sách STUN + TURN đa cụm máy chủ (TCP/UDP cổng 80, 443, 3478) để xuyên NAT modem Việt Nam & 4G
     const RTC_CONFIG = {
       iceServers: [
         { urls: 'stun:stun.l.google.com:19302' },
-        { urls: 'stun:stun1.l.google.com:19302' }
-      ]
+        { urls: 'stun:stun1.l.google.com:19302' },
+        { urls: 'stun:stun.cloudflare.com:3478' },
+        {
+          urls: 'turn:a.relay.metered.ca:80',
+          username: 'e8dd65b92f62d3e365b90000',
+          credential: 'uWdWNmkhvyqTEAcO'
+        },
+        {
+          urls: 'turn:a.relay.metered.ca:443',
+          username: 'e8dd65b92f62d3e365b90000',
+          credential: 'uWdWNmkhvyqTEAcO'
+        },
+        {
+          urls: 'turn:a.relay.metered.ca:443?transport=tcp',
+          username: 'e8dd65b92f62d3e365b90000',
+          credential: 'uWdWNmkhvyqTEAcO'
+        }
+      ],
+      iceCandidatePoolSize: 10
     };
 
     const state = {
       socket: null,
       roomId: '',
       myName: '',
-      micOn: true,
-      camOn: true,
+      micOn: false,
+      camOn: false,
       isSharingScreen: false,
       handRaised: false,
-      localCamStream: null,
-      screenStream: null,
-      peers: {},          // { socketId: RTCPeerConnection }
-      remoteStreams: {},  // { socketId: MediaStream }
-      participants: {},   // { socketId: { id, name, audio, video, screen, hand } }
+      audioTrack: null,
+      videoTrack: null,
+      screenTrack: null,
+      localPreviewStream: new MediaStream(),
+      screenPreviewStream: null,
+      peers: {},
+      peerStates: {},
+      remoteStreams: {},
+      participants: {},
       activeScreenUserId: null,
       activeSideTab: null,
       secondsElapsed: 0,
       timerInterval: null
     };
 
-    // Tự động lấy mã phòng từ URL (?room=...) hoặc tạo mã ngẫu nhiên
     window.addEventListener('DOMContentLoaded', async () => {
       const urlParams = new URLSearchParams(window.location.search);
       const roomFromUrl = urlParams.get('room');
@@ -258,7 +271,7 @@
       document.getElementById('userNameInput').value = savedName;
       updateInitials();
 
-      await initLocalMedia();
+      await initLocalDevices();
     });
 
     function randStr(len) {
@@ -274,52 +287,96 @@
       const el = document.getElementById('toast');
       el.textContent = msg;
       el.classList.remove('opacity-0');
-      setTimeout(() => el.classList.add('opacity-0'), 2800);
+      setTimeout(() => el.classList.add('opacity-0'), 3500);
     }
 
     function copyInviteLink() {
       const roomCode = document.getElementById('roomCodeInput').value.trim() || state.roomId;
       const inviteUrl = `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(roomCode)}`;
       navigator.clipboard.writeText(inviteUrl);
-      showToast('Đã sao chép đường link mời họp!');
+      showToast('Đã sao chép link mời! Gửi link này để người khác vào thẳng phòng.');
     }
 
-    // Khởi tạo Camera & Mic ở sảnh chờ
-    async function initLocalMedia() {
+    // KHỞI TẠO THIẾT BỊ: Xử lý riêng Micro và Camera, báo rõ nguyên nhân nếu lỗi
+    async function initLocalDevices() {
+      const statusText = document.getElementById('lobbyStatusText');
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        statusText.textContent = 'Trình duyệt không hỗ trợ hoặc trang chưa chạy qua HTTPS.';
+        updateLobbyButtons();
+        return;
+      }
+
+      // 1. Thử lấy Micro
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-        state.localCamStream = stream;
+        const aStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        state.audioTrack = aStream.getAudioTracks()[0];
+        state.micOn = true;
+      } catch (err) {
+        console.warn('Micro error:', err.name);
+        state.micOn = false;
+      }
+
+      // 2. Thử lấy Camera
+      try {
+        const vStream = await navigator.mediaDevices.getUserMedia({ video: true });
+        state.videoTrack = vStream.getVideoTracks()[0];
+        state.camOn = true;
+        state.localPreviewStream = new MediaStream([state.videoTrack]);
         const lobbyVideo = document.getElementById('lobbyVideo');
-        lobbyVideo.srcObject = stream;
+        lobbyVideo.srcObject = state.localPreviewStream;
         lobbyVideo.classList.remove('hidden');
         document.getElementById('lobbyAvatar').classList.add('hidden');
       } catch (err) {
+        console.warn('Camera error:', err.name);
         state.camOn = false;
-        state.micOn = false;
-        updateLobbyButtons();
-        showToast('Không truy cập được Camera/Mic. Bạn vẫn có thể tham gia để xem.');
       }
-    }
 
-    function toggleLobbyMic() {
-      if (!state.localCamStream) return;
-      state.micOn = !state.micOn;
-      state.localCamStream.getAudioTracks().forEach(t => t.enabled = state.micOn);
+      if (state.micOn && !state.camOn) {
+        statusText.textContent = 'Micro đã bật • Không tìm thấy Camera (vẫn chia sẻ màn hình được)';
+      } else if (!state.micOn && !state.camOn) {
+        statusText.textContent = 'Chưa bật được Mic/Cam (Kiểm tra quyền trên thanh địa chỉ hoặc cắm thiết bị)';
+      }
+
       updateLobbyButtons();
     }
 
-    function toggleLobbyCam() {
-      if (!state.localCamStream) return;
-      state.camOn = !state.camOn;
-      state.localCamStream.getVideoTracks().forEach(t => t.enabled = state.camOn);
-      const lobbyVideo = document.getElementById('lobbyVideo');
-      const lobbyAvatar = document.getElementById('lobbyAvatar');
-      if (state.camOn) {
-        lobbyVideo.classList.remove('hidden');
-        lobbyAvatar.classList.add('hidden');
+    async function toggleLobbyMic() {
+      if (!state.audioTrack) {
+        try {
+          const aStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          state.audioTrack = aStream.getAudioTracks()[0];
+          state.micOn = true;
+        } catch (e) {
+          showToast('Lỗi Micro (' + e.name + '): Hãy bấm biểu tượng ổ khóa trên thanh địa chỉ để cho phép Micro.');
+          return;
+        }
       } else {
-        lobbyVideo.classList.add('hidden');
-        lobbyAvatar.classList.remove('hidden');
+        state.micOn = !state.micOn;
+        state.audioTrack.enabled = state.micOn;
+      }
+      updateLobbyButtons();
+    }
+
+    async function toggleLobbyCam() {
+      if (!state.videoTrack) {
+        try {
+          const vStream = await navigator.mediaDevices.getUserMedia({ video: true });
+          state.videoTrack = vStream.getVideoTracks()[0];
+          state.camOn = true;
+          state.localPreviewStream = new MediaStream([state.videoTrack]);
+          const lobbyVideo = document.getElementById('lobbyVideo');
+          lobbyVideo.srcObject = state.localPreviewStream;
+          lobbyVideo.classList.remove('hidden');
+          document.getElementById('lobbyAvatar').classList.add('hidden');
+        } catch (e) {
+          showToast('Lỗi Camera (' + e.name + '): Không tìm thấy Webcam hoặc đang bị ứng dụng khác chiếm.');
+          return;
+        }
+      } else {
+        state.camOn = !state.camOn;
+        state.videoTrack.enabled = state.camOn;
+        document.getElementById('lobbyVideo').classList.toggle('hidden', !state.camOn);
+        document.getElementById('lobbyAvatar').classList.toggle('hidden', state.camOn);
       }
       updateLobbyButtons();
     }
@@ -334,7 +391,6 @@
       lucide.createIcons();
     }
 
-    // THAM GIA PHÒNG HỌP VÀ KẾT NỐI SOCKET.IO
     function joinMeeting() {
       const name = document.getElementById('userNameInput').value.trim() || 'Thành viên';
       const room = document.getElementById('roomCodeInput').value.trim() || randStr(8);
@@ -342,8 +398,6 @@
       state.myName = name;
       state.roomId = room;
       localStorage.setItem('vietmeet_name', name);
-
-      // Cập nhật URL để tiện sao chép
       window.history.replaceState({}, '', `?room=${encodeURIComponent(room)}`);
 
       document.getElementById('lobbyScreen').classList.add('hidden');
@@ -355,9 +409,12 @@
     }
 
     function connectSignalingServer() {
-      state.socket = io();
+      state.socket = io({ transports: ['websocket', 'polling'] });
 
       state.socket.on('connect', () => {
+        document.getElementById('connDot').className = 'w-2 h-2 rounded-full bg-emerald-500';
+        document.getElementById('connStatusText').textContent = 'Đã kết nối phòng họp';
+
         const myId = state.socket.id;
         state.participants[myId] = {
           id: myId,
@@ -366,7 +423,8 @@
           video: state.camOn,
           screen: false,
           hand: false,
-          isLocal: true
+          isLocal: true,
+          iceState: 'connected'
         };
 
         state.socket.emit('join-room', {
@@ -383,56 +441,67 @@
         setupLocalAudioAnalyzer();
       });
 
-      // Nhận danh sách người đang ở trong phòng -> Chủ động gửi WebRTC Offer tới từng người
+      // Người mới vào chủ động khởi tạo PeerConnection tới những người đã ở sẵn trong phòng
       state.socket.on('existing-users', async (existingUsers) => {
         for (const [peerId, userData] of Object.entries(existingUsers)) {
-          state.participants[peerId] = { ...userData, isLocal: false };
+          state.participants[peerId] = { ...userData, isLocal: false, iceState: 'connecting' };
           if (userData.screen) state.activeScreenUserId = peerId;
-          await createPeerConnection(peerId, true);
+          const pc = createPeerConnection(peerId);
+          attachCurrentTracksToPeer(pc);
+          await sendOffer(peerId, pc);
         }
         renderParticipants();
       });
 
-      // Có người mới tham gia -> Chờ họ gửi Offer
+      // Khi có người mới vào phòng -> Tạo sẵn PeerConnection và đính kèm track hiện tại của mình
       state.socket.on('user-joined', ({ socketId, userData }) => {
-        state.participants[socketId] = { ...userData, isLocal: false };
+        state.participants[socketId] = { ...userData, isLocal: false, iceState: 'connecting' };
         showToast(`${userData.name} đã tham gia phòng họp`);
+        const pc = createPeerConnection(socketId);
+        attachCurrentTracksToPeer(pc);
         renderParticipants();
       });
 
-      // Nhận WebRTC Offer
+      // Xử lý Offer nhận được (Hỗ trợ cả lần đầu lẫn Renegotiation khi bật Share màn hình / Cam)
       state.socket.on('webrtc-offer', async ({ senderId, sdp }) => {
-        const pc = await createPeerConnection(senderId, false);
-        await pc.setRemoteDescription(new RTCSessionDescription(sdp));
-        const answer = await pc.createAnswer();
-        await pc.setLocalDescription(answer);
-        state.socket.emit('webrtc-answer', {
-          targetId: senderId,
-          sdp: pc.localDescription
-        });
+        let pc = state.peers[senderId];
+        if (!pc) {
+          pc = createPeerConnection(senderId);
+          attachCurrentTracksToPeer(pc);
+        }
+        try {
+          await pc.setRemoteDescription(new RTCSessionDescription(sdp));
+          const answer = await pc.createAnswer();
+          await pc.setLocalDescription(answer);
+          state.socket.emit('webrtc-answer', {
+            targetId: senderId,
+            sdp: pc.localDescription
+          });
+        } catch (err) {
+          console.error('Lỗi xử lý Offer:', err);
+        }
       });
 
-      // Nhận WebRTC Answer
       state.socket.on('webrtc-answer', async ({ senderId, sdp }) => {
         const pc = state.peers[senderId];
-        if (pc) {
-          await pc.setRemoteDescription(new RTCSessionDescription(sdp));
+        if (pc && pc.signalingState === 'have-local-offer') {
+          try {
+            await pc.setRemoteDescription(new RTCSessionDescription(sdp));
+          } catch (err) {
+            console.error('Lỗi xử lý Answer:', err);
+          }
         }
       });
 
-      // Nhận ICE Candidate
       state.socket.on('webrtc-ice-candidate', async ({ senderId, candidate }) => {
         const pc = state.peers[senderId];
         if (pc && candidate) {
           try {
             await pc.addIceCandidate(new RTCIceCandidate(candidate));
-          } catch (e) {
-            console.error('Lỗi thêm ICE Candidate:', e);
-          }
+          } catch (e) {}
         }
       });
 
-      // Cập nhật trạng thái Mic/Cam/Screen/Hand của người khác
       state.socket.on('user-state-updated', ({ socketId, state: partialState }) => {
         if (state.participants[socketId]) {
           Object.assign(state.participants[socketId], partialState);
@@ -445,7 +514,6 @@
         }
       });
 
-      // Nhận tin nhắn Chat
       state.socket.on('chat-message', ({ senderId, senderName, text, time }) => {
         const isMe = senderId === state.socket.id;
         appendChatBubble(isMe ? 'Bạn' : senderName, text, time, isMe);
@@ -454,12 +522,10 @@
         }
       });
 
-      // Nhận hiệu ứng cảm xúc
       state.socket.on('receive-reaction', ({ emoji }) => {
         spawnFloatingReaction(emoji);
       });
 
-      // Khi có người rời phòng
       state.socket.on('user-left', (socketId) => {
         const leftUser = state.participants[socketId];
         if (leftUser) showToast(`${leftUser.name} đã rời khỏi phòng`);
@@ -469,6 +535,10 @@
         }
         delete state.remoteStreams[socketId];
         delete state.participants[socketId];
+
+        const oldAudio = document.getElementById(`audio-${socketId}`);
+        if (oldAudio) oldAudio.remove();
+
         if (state.activeScreenUserId === socketId) {
           state.activeScreenUserId = null;
         }
@@ -476,27 +546,13 @@
       });
     }
 
-    // TẠO KẾT NỐI PEER-TO-PEER WEBRTC
-    async function createPeerConnection(peerId, isInitiator) {
+    // TẠO KẾT NỐI WEBRTC CHUẨN VỚI RENEGOTIATION TỰ ĐỘNG
+    function createPeerConnection(peerId) {
       if (state.peers[peerId]) return state.peers[peerId];
 
       const pc = new RTCPeerConnection(RTC_CONFIG);
       state.peers[peerId] = pc;
 
-      // Đính kèm track âm thanh & hình ảnh hiện tại của mình
-      const activeVideoTrack = state.isSharingScreen && state.screenStream
-        ? state.screenStream.getVideoTracks()[0]
-        : state.localCamStream?.getVideoTracks()[0];
-
-      const activeAudioTrack = state.localCamStream?.getAudioTracks()[0];
-
-      if (activeAudioTrack) pc.addTrack(activeAudioTrack, state.localCamStream);
-      if (activeVideoTrack) {
-        const sourceStream = state.isSharingScreen ? state.screenStream : state.localCamStream;
-        pc.addTrack(activeVideoTrack, sourceStream);
-      }
-
-      // Gửi ICE Candidate cho đối phương qua Signaling Server
       pc.onicecandidate = (event) => {
         if (event.candidate) {
           state.socket.emit('webrtc-ice-candidate', {
@@ -506,25 +562,95 @@
         }
       };
 
-      // Nhận luồng Video/Audio từ đối phương
-      pc.ontrack = (event) => {
-        state.remoteStreams[peerId] = event.streams[0];
+      pc.oniceconnectionstatechange = () => {
+        const iceState = pc.iceConnectionState;
+        if (state.participants[peerId]) {
+          state.participants[peerId].iceState = iceState;
+        }
+        if (iceState === 'connected' || iceState === 'completed') {
+          document.getElementById('connStatusText').textContent = 'WebRTC P2P Đã thông tuyến';
+        } else if (iceState === 'failed') {
+          document.getElementById('connStatusText').textContent = 'Lỗi kết nối P2P (Đang thử lại...)';
+          pc.restartIce();
+        }
         renderParticipants();
       };
 
-      if (isInitiator) {
+      // Nhận track Audio & Video từ người ở xa
+      pc.ontrack = (event) => {
+        if (!state.remoteStreams[peerId]) {
+          state.remoteStreams[peerId] = new MediaStream();
+        }
+        const remoteStream = state.remoteStreams[peerId];
+
+        // Xóa track cũ cùng loại (nếu có) trước khi thêm track mới
+        remoteStream.getTracks().forEach(t => {
+          if (t.kind === event.track.kind && t.id !== event.track.id) {
+            remoteStream.removeTrack(t);
+          }
+        });
+        remoteStream.addTrack(event.track);
+
+        if (event.track.kind === 'audio') {
+          let audioEl = document.getElementById(`audio-${peerId}`);
+          if (!audioEl) {
+            audioEl = document.createElement('audio');
+            audioEl.id = `audio-${peerId}`;
+            audioEl.autoplay = true;
+            document.getElementById('remoteAudioContainer').appendChild(audioEl);
+          }
+          audioEl.srcObject = remoteStream;
+          audioEl.play().catch(() => {});
+        }
+
+        renderParticipants();
+      };
+
+      return pc;
+    }
+
+    // Đính kèm các track hiện có (Mic, Cam hoặc Màn hình) vào PeerConnection
+    function attachCurrentTracksToPeer(pc) {
+      const existingKinds = pc.getSenders().map(s => s.track?.kind).filter(Boolean);
+
+      if (state.audioTrack && !existingKinds.includes('audio')) {
+        pc.addTrack(state.audioTrack, new MediaStream([state.audioTrack]));
+      }
+
+      const activeVid = state.isSharingScreen && state.screenTrack ? state.screenTrack : state.videoTrack;
+      if (activeVid && !existingKinds.includes('video')) {
+        pc.addTrack(activeVid, new MediaStream([activeVid]));
+      }
+    }
+
+    async function sendOffer(peerId, pc) {
+      try {
         const offer = await pc.createOffer();
         await pc.setLocalDescription(offer);
         state.socket.emit('webrtc-offer', {
           targetId: peerId,
           sdp: pc.localDescription
         });
+      } catch (err) {
+        console.error('Lỗi gửi Offer:', err);
       }
-
-      return pc;
     }
 
-    // CHIA SẺ MÀN HÌNH THỜI GIAN THỰC (HOT-SWAP TRACK CHO TẤT CẢ PEERS)
+    // CẬP NHẬT TRACK VIDEO CHO TẤT CẢ NGƯỜI TRONG PHÒNG VÀ TỰ ĐỘNG GỬI OFFER LẠI NẾU CẦN
+    async function syncVideoTrackToAllPeers(newVideoTrack) {
+      for (const [peerId, pc] of Object.entries(state.peers)) {
+        const videoSender = pc.getSenders().find(s => s.track && s.track.kind === 'video');
+        if (videoSender) {
+          await videoSender.replaceTrack(newVideoTrack);
+        } else if (newVideoTrack) {
+          // Trường hợp trước đó chưa có kênh video (ví dụ máy không có webcam, giờ mới bấm Share màn hình)
+          pc.addTrack(newVideoTrack, new MediaStream([newVideoTrack]));
+          await sendOffer(peerId, pc);
+        }
+      }
+    }
+
+    // CHIA SẺ MÀN HÌNH
     async function toggleScreenShare() {
       if (state.isSharingScreen) {
         stopScreenShare();
@@ -535,70 +661,93 @@
           video: { cursor: 'always' },
           audio: false
         });
-        state.screenStream = screenStream;
+        state.screenPreviewStream = screenStream;
+        state.screenTrack = screenStream.getVideoTracks()[0];
         state.isSharingScreen = true;
         state.activeScreenUserId = state.socket.id;
         state.participants[state.socket.id].screen = true;
 
-        const screenTrack = screenStream.getVideoTracks()[0];
-        replaceOutgoingVideoTrack(screenTrack);
+        await syncVideoTrackToAllPeers(state.screenTrack);
 
-        screenTrack.onended = () => stopScreenShare();
+        state.screenTrack.onended = () => stopScreenShare();
 
         state.socket.emit('update-state', { screen: true });
         updateControlButtons();
         renderParticipants();
-        showToast('Đang chia sẻ màn hình của bạn tới mọi người');
+        showToast('Đang chia sẻ màn hình tới mọi người');
       } catch (err) {
         console.log('Hủy chia sẻ màn hình');
       }
     }
 
-    function stopScreenShare() {
+    async function stopScreenShare() {
       if (!state.isSharingScreen) return;
-      if (state.screenStream) {
-        state.screenStream.getTracks().forEach(t => t.stop());
-        state.screenStream = null;
+      if (state.screenPreviewStream) {
+        state.screenPreviewStream.getTracks().forEach(t => t.stop());
+        state.screenPreviewStream = null;
       }
+      state.screenTrack = null;
       state.isSharingScreen = false;
       if (state.activeScreenUserId === state.socket.id) {
         state.activeScreenUserId = null;
       }
       state.participants[state.socket.id].screen = false;
 
-      // Trả luồng video gửi đi về lại Camera
-      const camTrack = state.localCamStream?.getVideoTracks()[0] || null;
-      replaceOutgoingVideoTrack(camTrack);
+      // Trả về Camera (nếu có) hoặc null
+      await syncVideoTrackToAllPeers(state.videoTrack || null);
 
       state.socket.emit('update-state', { screen: false });
       updateControlButtons();
       renderParticipants();
     }
 
-    function replaceOutgoingVideoTrack(newTrack) {
-      Object.values(state.peers).forEach(pc => {
-        const sender = pc.getSenders().find(s => s.track && s.track.kind === 'video');
-        if (sender && newTrack) {
-          sender.replaceTrack(newTrack);
+    // BẬT / TẮT MIC TRONG PHÒNG HỌP
+    async function toggleMic() {
+      if (!state.audioTrack) {
+        try {
+          const aStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          state.audioTrack = aStream.getAudioTracks()[0];
+          state.micOn = true;
+          for (const [peerId, pc] of Object.entries(state.peers)) {
+            pc.addTrack(state.audioTrack, new MediaStream([state.audioTrack]));
+            await sendOffer(peerId, pc);
+          }
+          setupLocalAudioAnalyzer();
+        } catch (e) {
+          showToast('Lỗi Micro (' + e.name + '): Hãy kiểm tra lại quyền truy cập Micro của trình duyệt.');
+          return;
         }
-      });
-    }
+      } else {
+        state.micOn = !state.micOn;
+        state.audioTrack.enabled = state.micOn;
+      }
 
-    // BẬT / TẮT MIC & CAMERA
-    function toggleMic() {
-      if (!state.localCamStream) return;
-      state.micOn = !state.micOn;
-      state.localCamStream.getAudioTracks().forEach(t => t.enabled = state.micOn);
       state.participants[state.socket.id].audio = state.micOn;
       state.socket.emit('update-state', { audio: state.micOn });
       updateControlButtons();
       renderParticipants();
     }
 
-    function toggleCam() {
-      if (!state.localCamStream) return;
-      state.camOn = !state.camOn;
-      state.localCamStream.getVideoTracks().forEach(t => t.enabled = state.camOn);
+    // BẬT / TẮT CAMERA TRONG PHÒNG HỌP
+    async function toggleCam() {
+      if (!state.videoTrack) {
+        try {
+          const vStream = await navigator.mediaDevices.getUserMedia({ video: true });
+          state.videoTrack = vStream.getVideoTracks()[0];
+          state.camOn = true;
+          state.localPreviewStream = new MediaStream([state.videoTrack]);
+          if (!state.isSharingScreen) {
+            await syncVideoTrackToAllPeers(state.videoTrack);
+          }
+        } catch (e) {
+          showToast('Lỗi Camera (' + e.name + '): Không tìm thấy Webcam trên máy.');
+          return;
+        }
+      } else {
+        state.camOn = !state.camOn;
+        state.videoTrack.enabled = state.camOn;
+      }
+
       state.participants[state.socket.id].video = state.camOn;
       state.socket.emit('update-state', { video: state.camOn });
       updateControlButtons();
@@ -639,17 +788,17 @@
       const stageVideo = document.getElementById('stageVideo');
       const grid = document.getElementById('videoGrid');
 
-      // Xử lý khu vực trình chiếu màn hình lớn
       if (state.activeScreenUserId && state.participants[state.activeScreenUserId]) {
         const presenter = state.participants[state.activeScreenUserId];
         stageContainer.classList.remove('hidden');
         document.getElementById('stageLabel').textContent = `${presenter.name} đang chia sẻ màn hình`;
 
         if (presenter.isLocal) {
-          stageVideo.srcObject = state.screenStream;
+          stageVideo.srcObject = state.screenPreviewStream;
           document.getElementById('stopShareOverlayBtn').classList.remove('hidden');
         } else {
           stageVideo.srcObject = state.remoteStreams[presenter.id] || null;
+          stageVideo.play().catch(() => {});
           document.getElementById('stopShareOverlayBtn').classList.add('hidden');
         }
 
@@ -672,27 +821,34 @@
         card.id = `card-${user.id}`;
         card.className = 'relative bg-[#1b1e24] rounded-2xl border border-gray-800 overflow-hidden flex items-center justify-center min-h-[160px] transition-all';
 
-        const stream = user.isLocal ? state.localCamStream : state.remoteStreams[user.id];
-        const showVideo = stream && (user.video || user.screen);
+        const stream = user.isLocal ? state.localPreviewStream : state.remoteStreams[user.id];
+        const hasVideoTrack = stream && stream.getVideoTracks().length > 0;
+        const showVideo = hasVideoTrack && (user.video || user.screen);
 
         if (showVideo) {
           const vid = document.createElement('video');
           vid.autoplay = true;
           vid.playsInline = true;
-          vid.muted = user.isLocal; // Tắt tiếng chính mình để chống vọng âm
+          vid.muted = true;
           vid.srcObject = stream;
           vid.className = `w-full h-full object-cover ${user.isLocal && !user.screen ? 'mirror' : ''}`;
           card.appendChild(vid);
+          vid.play().catch(() => {});
         } else {
           const initial = user.name.charAt(0).toUpperCase();
+          const connLabel = !user.isLocal && user.iceState && user.iceState !== 'connected' && user.iceState !== 'completed'
+            ? `<span class="text-[11px] text-amber-400 mt-2">Đang đồng bộ P2P (${user.iceState})...</span>`
+            : '';
           card.innerHTML += `
-            <div class="w-16 h-16 rounded-full bg-gradient-to-tr from-indigo-600 to-blue-500 flex items-center justify-center text-2xl font-bold text-white shadow-md">
-              ${initial}
+            <div class="flex flex-col items-center">
+              <div class="w-16 h-16 rounded-full bg-gradient-to-tr from-indigo-600 to-blue-500 flex items-center justify-center text-2xl font-bold text-white shadow-md">
+                ${initial}
+              </div>
+              ${connLabel}
             </div>
           `;
         }
 
-        // Nhãn tên & biểu tượng Mic/Giơ tay
         const badge = document.createElement('div');
         badge.className = 'absolute bottom-3 left-3 right-3 flex items-center justify-between pointer-events-none';
         badge.innerHTML = `
@@ -710,12 +866,11 @@
       lucide.createIcons();
     }
 
-    // Nhận diện giọng nói cục bộ để làm sáng khung hình
     function setupLocalAudioAnalyzer() {
-      if (!state.localCamStream || !state.localCamStream.getAudioTracks().length) return;
+      if (!state.audioTrack) return;
       try {
         const audioCtx = new AudioContext();
-        const source = audioCtx.createMediaStreamSource(state.localCamStream);
+        const source = audioCtx.createMediaStreamSource(new MediaStream([state.audioTrack]));
         const analyser = audioCtx.createAnalyser();
         analyser.fftSize = 256;
         source.connect(analyser);
@@ -736,7 +891,6 @@
       } catch (e) {}
     }
 
-    // CHAT & THÀNH VIÊN & CẢM XÚC
     function openSideTab(tab) {
       const panel = document.getElementById('sidePanel');
       if (state.activeSideTab === tab && !panel.classList.contains('hidden')) {
@@ -841,8 +995,9 @@
 
     function leaveMeeting() {
       if (state.socket) state.socket.disconnect();
-      if (state.localCamStream) state.localCamStream.getTracks().forEach(t => t.stop());
-      if (state.screenStream) state.screenStream.getTracks().forEach(t => t.stop());
+      if (state.audioTrack) state.audioTrack.stop();
+      if (state.videoTrack) state.videoTrack.stop();
+      if (state.screenTrack) state.screenTrack.stop();
       window.location.href = window.location.pathname;
     }
   </script>
