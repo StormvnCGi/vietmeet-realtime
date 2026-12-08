@@ -860,7 +860,7 @@
         const pc = createPeerConnection(senderId, false);
         try {
           await pc.setRemoteDescription(new RTCSessionDescription(sdp));
-          let audioTrans = pc.getTransceivers().find(t => t.receiver?.track?.kind === 'audio');
+          const audioTrans = pc.getTransceivers().find(t => t.receiver?.track?.kind === 'audio');
           if (audioTrans) {
             audioTrans.direction = 'sendrecv';
             state.audioSenders[senderId] = audioTrans.sender;
@@ -874,10 +874,6 @@
             targetId: senderId,
             sdp: pc.localDescription
           });
-          // Báo lại cho bên gọi biết PC đã gắn luồng Micro sẵn sàng
-          if (state.audioTrack && state.micOn) {
-            setTimeout(() => sendOffer(senderId, pc), 300);
-          }
         } catch (err) {}
       });
 
@@ -954,14 +950,12 @@
       state.peers[peerId] = pc;
 
       const mediaStream = new MediaStream();
-      if (isInitiator) {
-        if (state.audioTrack && state.micOn) {
-          const aSender = pc.addTrack(state.audioTrack, mediaStream);
-          state.audioSenders[peerId] = aSender;
-        } else {
-          const audioTrans = pc.addTransceiver('audio', { direction: 'sendrecv' });
-          state.audioSenders[peerId] = audioTrans.sender;
-        }
+      if (state.audioTrack && state.micOn) {
+        const aSender = pc.addTrack(state.audioTrack, mediaStream);
+        state.audioSenders[peerId] = aSender;
+      } else {
+        const audioTrans = pc.addTransceiver('audio', { direction: 'sendrecv' });
+        state.audioSenders[peerId] = audioTrans.sender;
       }
 
       const initialVideoTrack = getActiveOutgoingVideoTrack();
