@@ -2,7 +2,7 @@
 <html lang="vi" class="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>VietMeet Live - Phòng họp trực tuyến WebRTC</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
@@ -14,6 +14,7 @@
       background-color: #111317;
       color: #f3f4f6;
       overflow: hidden;
+      height: 100dvh;
     }
     .mirror { transform: scaleX(-1); }
     @keyframes floatUp {
@@ -27,61 +28,64 @@
     .speaking-ring {
       box-shadow: 0 0 0 2.5px #3b82f6, 0 0 18px rgba(59, 130, 246, 0.45);
     }
+    /* Ẩn thanh cuộn nhưng vẫn vuốt mượt trên mobile */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
   </style>
 </head>
-<body class="h-screen w-screen flex flex-col select-none">
+<body class="w-screen flex flex-col select-none">
 
   <!-- MÀN HÌNH 1: SẢNH CHỜ -->
-  <div id="lobbyScreen" class="flex-1 flex flex-col lg:flex-row items-center justify-center p-6 gap-8 bg-[#111317]">
+  <div id="lobbyScreen" class="flex-1 flex flex-col lg:flex-row items-center justify-center p-4 sm:p-6 gap-5 lg:gap-8 bg-[#111317] overflow-y-auto">
     <div class="w-full max-w-xl flex flex-col gap-3">
       <div class="relative aspect-video bg-[#1b1e24] rounded-2xl overflow-hidden border border-gray-800 shadow-2xl flex items-center justify-center">
         <video id="lobbyVideo" autoplay muted playsinline class="w-full h-full object-cover mirror hidden"></video>
         <div id="lobbyAvatar" class="flex flex-col items-center gap-3 px-4 text-center">
-          <div class="w-24 h-24 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center text-3xl font-bold shadow-lg">
+          <div class="w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center text-2xl sm:text-3xl font-bold shadow-lg">
             <span id="lobbyInitials">B</span>
           </div>
-          <p id="lobbyStatusText" class="text-sm text-gray-400">Đang kiểm tra Micro & Camera...</p>
+          <p id="lobbyStatusText" class="text-xs sm:text-sm text-gray-400">Đang kiểm tra Micro & Camera...</p>
         </div>
 
-        <div class="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-3 bg-gray-900/85 backdrop-blur-md px-4 py-2 rounded-full border border-gray-700/70">
-          <button id="lobbyMicBtn" onclick="toggleLobbyMic()" class="w-11 h-11 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition">
+        <div class="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-3 bg-gray-900/85 backdrop-blur-md px-4 py-2 rounded-full border border-gray-700/70">
+          <button id="lobbyMicBtn" onclick="toggleLobbyMic()" class="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition">
             <i data-lucide="mic" class="w-5 h-5 text-white"></i>
           </button>
-          <button id="lobbyCamBtn" onclick="toggleLobbyCam()" class="w-11 h-11 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition">
+          <button id="lobbyCamBtn" onclick="toggleLobbyCam()" class="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition">
             <i data-lucide="video" class="w-5 h-5 text-white"></i>
           </button>
         </div>
       </div>
     </div>
 
-    <div class="w-full max-w-md bg-[#181b20] p-7 rounded-2xl border border-gray-800 shadow-xl flex flex-col gap-5">
+    <div class="w-full max-w-md bg-[#181b20] p-5 sm:p-7 rounded-2xl border border-gray-800 shadow-xl flex flex-col gap-4">
       <div>
-        <div class="flex items-center gap-2 text-blue-400 font-semibold text-sm mb-1">
+        <div class="flex items-center gap-2 text-blue-400 font-semibold text-xs sm:text-sm mb-1">
           <i data-lucide="video" class="w-4 h-4"></i>
           <span>VietMeet WebRTC Real-time</span>
         </div>
-        <h1 class="text-2xl font-bold text-white">Sẵn sàng tham gia?</h1>
+        <h1 class="text-xl sm:text-2xl font-bold text-white">Sẵn sàng tham gia?</h1>
       </div>
 
       <div>
-        <label class="block text-xs font-medium text-gray-400 uppercase tracking-wider mb-1.5">Tên hiển thị của bạn</label>
+        <label class="block text-xs font-medium text-gray-400 uppercase tracking-wider mb-1">Tên hiển thị của bạn</label>
         <input id="userNameInput" type="text" placeholder="Nhập tên của bạn..." oninput="updateInitials()"
-          class="w-full bg-[#111317] border border-gray-700 focus:border-blue-500 rounded-xl px-4 py-3 text-white outline-none transition" />
+          class="w-full bg-[#111317] border border-gray-700 focus:border-blue-500 rounded-xl px-4 py-2.5 sm:py-3 text-white outline-none transition" />
       </div>
 
       <div>
-        <label class="block text-xs font-medium text-gray-400 uppercase tracking-wider mb-1.5">Mã phòng họp</label>
+        <label class="block text-xs font-medium text-gray-400 uppercase tracking-wider mb-1">Mã phòng họp</label>
         <div class="flex gap-2">
           <input id="roomCodeInput" type="text"
-            class="flex-1 bg-[#111317] border border-gray-700 focus:border-blue-500 rounded-xl px-4 py-2.5 text-sm font-mono text-blue-300 outline-none" />
-          <button onclick="copyInviteLink()" class="px-3.5 py-2.5 bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/40 text-blue-300 rounded-xl text-sm font-medium flex items-center gap-1.5 transition" title="Sao chép link mời">
+            class="flex-1 bg-[#111317] border border-gray-700 focus:border-blue-500 rounded-xl px-3.5 py-2.5 text-sm font-mono text-blue-300 outline-none min-w-0" />
+          <button onclick="copyInviteLink()" class="px-3.5 py-2.5 bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/40 text-blue-300 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-1.5 transition shrink-0" title="Sao chép link mời">
             <i data-lucide="link" class="w-4 h-4"></i>
             <span>Link mời</span>
           </button>
         </div>
       </div>
 
-      <button onclick="joinMeeting()" class="w-full py-3.5 bg-blue-600 hover:bg-blue-500 active:scale-[0.99] text-white font-semibold rounded-xl shadow-lg shadow-blue-600/25 transition flex items-center justify-center gap-2 mt-1">
+      <button onclick="joinMeeting()" class="w-full py-3 sm:py-3.5 bg-blue-600 hover:bg-blue-500 active:scale-[0.99] text-white font-semibold rounded-xl shadow-lg shadow-blue-600/25 transition flex items-center justify-center gap-2 mt-1">
         <span>Tham gia ngay</span>
         <i data-lucide="arrow-right" class="w-4 h-4"></i>
       </button>
@@ -90,47 +94,55 @@
 
   <!-- MÀN HÌNH 2: PHÒNG HỌP CHÍNH -->
   <div id="meetingScreen" class="hidden flex-1 flex flex-col h-full overflow-hidden">
-    <header class="h-14 px-5 bg-[#16191f] border-b border-gray-800/80 flex items-center justify-between shrink-0">
-      <div class="flex items-center gap-3">
-        <div class="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center font-bold text-white">V</div>
-        <span class="font-semibold text-gray-100">VietMeet</span>
-        <span class="text-gray-600">|</span>
-        <button onclick="copyInviteLink()" class="flex items-center gap-1.5 text-xs bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/30 px-3 py-1.5 rounded-md text-blue-300 font-medium transition">
-          <i data-lucide="link" class="w-3.5 h-3.5"></i>
-          <span>Sao chép link mời (<span id="headerRoomCode" class="font-mono"></span>)</span>
+    <!-- Thanh tiêu đề gọn gàng trên cả Mobile & Desktop -->
+    <header class="h-14 px-3 sm:px-5 bg-[#16191f] border-b border-gray-800/80 flex items-center justify-between gap-2 shrink-0">
+      <div class="flex items-center gap-2 min-w-0">
+        <div class="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-blue-600 flex items-center justify-center font-bold text-white shrink-0 text-sm">V</div>
+        <span class="hidden sm:inline font-semibold text-gray-100">VietMeet</span>
+        <button onclick="copyInviteLink()" class="flex items-center gap-1.5 text-xs bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/30 px-2.5 py-1.5 rounded-lg text-blue-300 font-medium transition truncate">
+          <i data-lucide="link" class="w-3.5 h-3.5 shrink-0"></i>
+          <span class="hidden md:inline">Sao chép link mời</span>
+          <span id="headerRoomCode" class="font-mono truncate"></span>
         </button>
       </div>
-      <div class="flex items-center gap-3 text-xs text-gray-400">
-        <span id="meetingTimer" class="font-mono bg-gray-800/70 px-2.5 py-1 rounded-md text-gray-200">00:00</span>
-        <span id="participantCountBadge" class="bg-blue-600/20 text-blue-400 border border-blue-500/30 px-2.5 py-1 rounded-md font-medium">1 người</span>
+      <div class="flex items-center gap-1.5 sm:gap-2.5 text-xs text-gray-400 shrink-0">
+        <span id="meetingTimer" class="font-mono bg-gray-800/70 px-2 py-1 rounded-md text-gray-200">00:00</span>
+        <button onclick="openSideTab('people')" class="bg-blue-600/20 text-blue-400 border border-blue-500/30 px-2 py-1 rounded-md font-medium whitespace-nowrap">
+          <span id="participantCountBadge">1 người</span>
+        </button>
       </div>
     </header>
 
+    <!-- Khu vực trung tâm: Xếp dọc trên Mobile (flex-col), Xếp ngang trên PC (lg:flex-row) -->
     <div class="flex-1 flex overflow-hidden relative">
-      <main id="videoStage" class="flex-1 p-4 flex gap-4 overflow-hidden relative">
-        <div id="stageContainer" class="hidden flex-1 bg-[#181b20] rounded-2xl border border-gray-800 relative overflow-hidden flex items-center justify-center">
+      <main id="videoStage" class="flex-1 p-2.5 sm:p-4 flex flex-col lg:flex-row gap-2.5 sm:gap-4 overflow-hidden relative">
+        <!-- Khung trình chiếu chia sẻ màn hình -->
+        <div id="stageContainer" class="hidden w-full h-[55%] lg:h-full lg:flex-1 bg-[#181b20] rounded-2xl border border-gray-800 relative overflow-hidden flex items-center justify-center shrink-0">
           <video id="stageVideo" autoplay playsinline muted class="w-full h-full object-contain bg-black"></video>
-          <div class="absolute top-3 left-3 bg-gray-900/85 backdrop-blur-md px-3 py-1.5 rounded-lg text-xs font-medium text-blue-300 flex items-center gap-2 border border-gray-700/60">
-            <i data-lucide="monitor-up" class="w-4 h-4"></i>
-            <span id="stageLabel">Đang trình chiếu</span>
+          <div class="absolute top-2.5 left-2.5 bg-gray-900/85 backdrop-blur-md px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-medium text-blue-300 flex items-center gap-1.5 border border-gray-700/60 max-w-[75%] truncate">
+            <i data-lucide="monitor-up" class="w-3.5 h-3.5 shrink-0"></i>
+            <span id="stageLabel" class="truncate">Đang trình chiếu</span>
           </div>
-          <button id="stopShareOverlayBtn" onclick="stopScreenShare()" class="hidden absolute top-3 right-3 bg-red-600 hover:bg-red-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-lg transition">
+          <button id="stopShareOverlayBtn" onclick="stopScreenShare()" class="hidden absolute top-2.5 right-2.5 bg-red-600 hover:bg-red-500 text-white text-xs font-semibold px-2.5 py-1 rounded-lg shadow-lg transition">
             Dừng chia sẻ
           </button>
         </div>
 
-        <div id="videoGrid" class="flex-1 grid gap-3 auto-rows-fr overflow-y-auto"></div>
+        <!-- Lưới Video người tham gia -->
+        <div id="videoGrid" class="flex-1 grid gap-2.5 sm:gap-3 auto-rows-fr overflow-y-auto no-scrollbar"></div>
         <div id="reactionLayer" class="pointer-events-none absolute inset-0 overflow-hidden z-30"></div>
       </main>
 
-      <aside id="sidePanel" class="hidden w-80 sm:w-96 bg-[#16191f] border-l border-gray-800 flex flex-col shrink-0 z-20">
-        <div class="h-12 px-4 border-b border-gray-800 flex items-center justify-between">
+      <!-- Bảng Chat & Thành viên (Full màn hình trên Mobile, Sidebar trên Desktop) -->
+      <aside id="sidePanel" class="hidden fixed inset-0 sm:static sm:inset-auto w-full sm:w-96 bg-[#16191f] sm:border-l border-gray-800 flex flex-col shrink-0 z-40">
+        <div class="h-14 sm:h-12 px-4 border-b border-gray-800 flex items-center justify-between bg-[#16191f]">
           <div class="flex gap-1 bg-gray-900 p-1 rounded-lg">
-            <button onclick="switchSideTab('chat')" id="tabChat" class="px-3 py-1 rounded-md text-xs font-medium bg-gray-800 text-white transition">Tin nhắn</button>
-            <button onclick="switchSideTab('people')" id="tabPeople" class="px-3 py-1 rounded-md text-xs font-medium text-gray-400 hover:text-white transition">Thành viên</button>
+            <button onclick="switchSideTab('chat')" id="tabChat" class="px-3.5 py-1.5 sm:py-1 rounded-md text-xs font-medium bg-gray-800 text-white transition">Tin nhắn</button>
+            <button onclick="switchSideTab('people')" id="tabPeople" class="px-3.5 py-1.5 sm:py-1 rounded-md text-xs font-medium text-gray-400 hover:text-white transition">Thành viên</button>
           </div>
-          <button onclick="toggleSidePanel()" class="p-1.5 hover:bg-gray-800 rounded-lg text-gray-400">
-            <i data-lucide="x" class="w-4 h-4"></i>
+          <button onclick="toggleSidePanel()" class="p-2 hover:bg-gray-800 rounded-lg text-gray-300 flex items-center gap-1 text-xs">
+            <span class="sm:hidden">Đóng</span>
+            <i data-lucide="x" class="w-5 h-5 sm:w-4 sm:h-4"></i>
           </button>
         </div>
 
@@ -140,14 +152,14 @@
               Hỗ trợ nhắn tin và gửi hình ảnh (bấm nút ảnh hoặc dán trực tiếp Ctrl+V).
             </div>
           </div>
-          <form onsubmit="sendChatMessage(event)" class="p-3 border-t border-gray-800 flex items-center gap-2">
+          <form onsubmit="sendChatMessage(event)" class="p-3 border-t border-gray-800 flex items-center gap-2 bg-[#16191f]">
             <input id="chatImageInput" type="file" accept="image/*" class="hidden" onchange="handleImageFileSelect(event)" />
             <button type="button" onclick="document.getElementById('chatImageInput').click()" class="p-2.5 bg-gray-800 hover:bg-gray-700 rounded-xl text-gray-300 transition shrink-0" title="Gửi hình ảnh">
-              <i data-lucide="image" class="w-4 h-4"></i>
+              <i data-lucide="image" class="w-5 h-5 sm:w-4 sm:h-4"></i>
             </button>
-            <input id="chatInput" type="text" placeholder="Nhập tin nhắn hoặc dán ảnh..." onpaste="handleChatPaste(event)" class="flex-1 bg-[#111317] border border-gray-700 focus:border-blue-500 rounded-xl px-3.5 py-2 text-sm text-white outline-none min-w-0" />
+            <input id="chatInput" type="text" placeholder="Nhập tin nhắn..." onpaste="handleChatPaste(event)" class="flex-1 bg-[#111317] border border-gray-700 focus:border-blue-500 rounded-xl px-3.5 py-2.5 sm:py-2 text-sm text-white outline-none min-w-0" />
             <button type="submit" class="p-2.5 bg-blue-600 hover:bg-blue-500 rounded-xl text-white transition shrink-0">
-              <i data-lucide="send" class="w-4 h-4"></i>
+              <i data-lucide="send" class="w-5 h-5 sm:w-4 sm:h-4"></i>
             </button>
           </form>
         </div>
@@ -156,31 +168,32 @@
       </aside>
     </div>
 
-    <footer class="h-20 px-4 bg-[#16191f] border-t border-gray-800/80 flex items-center justify-between shrink-0 z-20">
-      <div class="hidden md:flex items-center gap-2 text-xs text-gray-400 w-60">
+    <!-- Thanh điều khiển dưới cùng: Tất cả nút đều nằm gọn trong màn hình điện thoại -->
+    <footer class="h-16 sm:h-20 px-2 sm:px-4 bg-[#16191f] border-t border-gray-800/80 flex items-center justify-between shrink-0 z-20">
+      <div class="hidden lg:flex items-center gap-2 text-xs text-gray-400 w-56">
         <span id="connDot" class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
         <span id="connStatusText">Đang kết nối máy chủ...</span>
       </div>
 
-      <div class="flex items-center gap-2.5 sm:gap-3 mx-auto">
-        <button id="micBtn" onclick="toggleMic()" class="w-12 h-12 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition" title="Bật/Tắt Micro">
-          <i data-lucide="mic" class="w-5 h-5 text-white"></i>
+      <div class="flex items-center justify-center gap-1.5 sm:gap-3 w-full lg:w-auto">
+        <button id="micBtn" onclick="toggleMic()" class="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition shrink-0" title="Bật/Tắt Micro">
+          <i data-lucide="mic" class="w-4 h-4 sm:w-5 sm:h-5 text-white"></i>
         </button>
 
-        <button id="camBtn" onclick="toggleCam()" class="w-12 h-12 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition" title="Bật/Tắt Camera">
-          <i data-lucide="video" class="w-5 h-5 text-white"></i>
+        <button id="camBtn" onclick="toggleCam()" class="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition shrink-0" title="Bật/Tắt Camera">
+          <i data-lucide="video" class="w-4 h-4 sm:w-5 sm:h-5 text-white"></i>
         </button>
 
-        <button id="screenBtn" onclick="toggleScreenShare()" class="h-12 px-4 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center gap-2 transition text-sm font-medium" title="Chia sẻ màn hình">
-          <i data-lucide="monitor-up" class="w-5 h-5 text-blue-400"></i>
+        <button id="screenBtn" onclick="toggleScreenShare()" class="w-10 h-10 sm:w-auto sm:h-12 sm:px-4 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center gap-2 transition text-sm font-medium shrink-0" title="Chia sẻ màn hình">
+          <i data-lucide="monitor-up" class="w-4 h-4 sm:w-5 sm:h-5 text-blue-400"></i>
           <span class="hidden sm:inline">Chia sẻ màn hình</span>
         </button>
 
-        <div class="relative">
-          <button onclick="toggleReactionMenu()" class="w-12 h-12 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition" title="Thả cảm xúc">
-            <i data-lucide="smile" class="w-5 h-5 text-amber-400"></i>
+        <div class="relative shrink-0">
+          <button onclick="toggleReactionMenu()" class="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition" title="Thả cảm xúc">
+            <i data-lucide="smile" class="w-4 h-4 sm:w-5 sm:h-5 text-amber-400"></i>
           </button>
-          <div id="reactionMenu" class="hidden absolute bottom-14 left-1/2 -translate-x-1/2 bg-gray-900 border border-gray-700 rounded-full px-3 py-1.5 flex items-center gap-2 shadow-2xl">
+          <div id="reactionMenu" class="hidden absolute bottom-14 left-1/2 -translate-x-1/2 bg-gray-900 border border-gray-700 rounded-full px-3 py-1.5 flex items-center gap-2 shadow-2xl z-50">
             <button onclick="emitReaction('👍')" class="hover:scale-125 transition text-xl">👍</button>
             <button onclick="emitReaction('❤️')" class="hover:scale-125 transition text-xl">❤️</button>
             <button onclick="emitReaction('👏')" class="hover:scale-125 transition text-xl">👏</button>
@@ -189,21 +202,23 @@
           </div>
         </div>
 
-        <button id="handBtn" onclick="toggleHand()" class="w-12 h-12 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition" title="Giơ tay phát biểu">
-          <i data-lucide="hand" class="w-5 h-5 text-gray-200"></i>
+        <button id="handBtn" onclick="toggleHand()" class="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition shrink-0" title="Giơ tay phát biểu">
+          <i data-lucide="hand" class="w-4 h-4 sm:w-5 sm:h-5 text-gray-200"></i>
         </button>
 
-        <button onclick="leaveMeeting()" class="h-12 px-5 rounded-full bg-red-600 hover:bg-red-500 text-white font-semibold flex items-center gap-2 transition shadow-lg shadow-red-600/20 ml-1">
-          <i data-lucide="phone-off" class="w-5 h-5"></i>
+        <!-- Nút Chat hiển thị ngay trên thanh công cụ cho cả Mobile & Desktop -->
+        <button onclick="openSideTab('chat')" class="relative w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition shrink-0" title="Tin nhắn & Gửi ảnh">
+          <i data-lucide="message-square" class="w-4 h-4 sm:w-5 sm:h-5 text-gray-200"></i>
+          <span id="unreadBadge" class="hidden absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-blue-500"></span>
+        </button>
+
+        <button onclick="leaveMeeting()" class="w-10 h-10 sm:w-auto sm:h-12 sm:px-5 rounded-full bg-red-600 hover:bg-red-500 text-white font-semibold flex items-center justify-center gap-2 transition shadow-lg shadow-red-600/20 shrink-0" title="Rời phòng">
+          <i data-lucide="phone-off" class="w-4 h-4 sm:w-5 sm:h-5"></i>
           <span class="hidden sm:inline">Rời phòng</span>
         </button>
       </div>
 
-      <div class="flex items-center justify-end gap-2 w-auto md:w-60">
-        <button onclick="openSideTab('chat')" class="relative w-11 h-11 rounded-xl bg-gray-800/80 hover:bg-gray-700 flex items-center justify-center transition" title="Tin nhắn">
-          <i data-lucide="message-square" class="w-5 h-5 text-gray-200"></i>
-          <span id="unreadBadge" class="hidden absolute top-2 right-2 w-2.5 h-2.5 rounded-full bg-blue-500"></span>
-        </button>
+      <div class="hidden lg:flex items-center justify-end gap-2 w-56">
         <button onclick="openSideTab('people')" class="w-11 h-11 rounded-xl bg-gray-800/80 hover:bg-gray-700 flex items-center justify-center transition" title="Thành viên">
           <i data-lucide="users" class="w-5 h-5 text-gray-200"></i>
         </button>
@@ -217,7 +232,7 @@
   </div>
 
   <div id="remoteAudioContainer" class="hidden"></div>
-  <div id="toast" class="fixed top-5 left-1/2 -translate-x-1/2 bg-gray-900/95 border border-gray-700 text-white text-sm px-4 py-2.5 rounded-xl shadow-2xl opacity-0 pointer-events-none transition-opacity duration-300 z-50"></div>
+  <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 bg-gray-900/95 border border-gray-700 text-white text-xs sm:text-sm px-4 py-2 rounded-xl shadow-2xl opacity-0 pointer-events-none transition-opacity duration-300 z-50 text-center max-w-[90vw]"></div>
 
   <script>
     lucide.createIcons();
@@ -226,7 +241,6 @@
       iceServers: [
         { urls: 'stun:stun.l.google.com:19302' },
         { urls: 'stun:stun1.l.google.com:19302' },
-        { urls: 'stun:stun2.l.google.com:19302' },
         { urls: 'stun:stun.cloudflare.com:3478' },
         {
           urls: 'turn:openrelay.metered.ca:80',
@@ -257,7 +271,6 @@
       iceCandidatePoolSize: 10
     };
 
-    // Tạo track video giữ chỗ từ Canvas ẩn để kênh RTP video luôn kích hoạt sẵn trên mọi trình duyệt
     function createDummyVideoTrack() {
       const canvas = document.createElement('canvas');
       canvas.width = 16;
@@ -266,8 +279,7 @@
       ctx.fillStyle = '#000000';
       ctx.fillRect(0, 0, 16, 16);
       const stream = canvas.captureStream(1);
-      const track = stream.getVideoTracks()[0];
-      return track;
+      return stream.getVideoTracks()[0];
     }
 
     const state = {
@@ -329,13 +341,13 @@
       const roomCode = document.getElementById('roomCodeInput').value.trim() || state.roomId;
       const inviteUrl = `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(roomCode)}`;
       navigator.clipboard.writeText(inviteUrl);
-      showToast('Đã sao chép link mời! Gửi link này để người khác vào thẳng phòng.');
+      showToast('Đã sao chép link mời! Nên mở bằng Chrome/Safari.');
     }
 
     async function initLocalDevices() {
       const statusText = document.getElementById('lobbyStatusText');
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        statusText.textContent = 'Trình duyệt không hỗ trợ hoặc trang chưa chạy qua HTTPS.';
+        statusText.textContent = 'Trình duyệt không hỗ trợ hoặc chưa chạy HTTPS.';
         updateLobbyButtons();
         return;
       }
@@ -362,9 +374,9 @@
       }
 
       if (state.micOn && !state.camOn) {
-        statusText.textContent = 'Micro đã bật • Không tìm thấy Camera (vẫn chia sẻ màn hình được)';
+        statusText.textContent = 'Micro đã bật • Không tìm thấy Camera';
       } else if (!state.micOn && !state.camOn) {
-        statusText.textContent = 'Chưa bật được Mic/Cam (Kiểm tra quyền trên thanh địa chỉ hoặc cắm thiết bị)';
+        statusText.textContent = 'Chưa bật được Mic/Cam (Kiểm tra quyền trình duyệt)';
       }
 
       updateLobbyButtons();
@@ -377,7 +389,7 @@
           state.audioTrack = aStream.getAudioTracks()[0];
           state.micOn = true;
         } catch (e) {
-          showToast('Lỗi Micro (' + e.name + '): Hãy kiểm tra quyền truy cập Micro.');
+          showToast('Lỗi Micro (' + e.name + '): Hãy cấp quyền Micro cho trình duyệt.');
           return;
         }
       } else {
@@ -399,7 +411,7 @@
           lobbyVideo.classList.remove('hidden');
           document.getElementById('lobbyAvatar').classList.add('hidden');
         } catch (e) {
-          showToast('Lỗi Camera (' + e.name + '): Không tìm thấy Webcam.');
+          showToast('Lỗi Camera (' + e.name + '): Không tìm thấy Camera.');
           return;
         }
       } else {
@@ -414,9 +426,9 @@
     function updateLobbyButtons() {
       const micBtn = document.getElementById('lobbyMicBtn');
       const camBtn = document.getElementById('lobbyCamBtn');
-      micBtn.className = `w-11 h-11 rounded-full flex items-center justify-center transition ${state.micOn ? 'bg-gray-800 hover:bg-gray-700' : 'bg-red-600'}`;
+      micBtn.className = `w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center transition ${state.micOn ? 'bg-gray-800 hover:bg-gray-700' : 'bg-red-600'}`;
       micBtn.innerHTML = `<i data-lucide="${state.micOn ? 'mic' : 'mic-off'}" class="w-5 h-5 text-white"></i>`;
-      camBtn.className = `w-11 h-11 rounded-full flex items-center justify-center transition ${state.camOn ? 'bg-gray-800 hover:bg-gray-700' : 'bg-red-600'}`;
+      camBtn.className = `w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center transition ${state.camOn ? 'bg-gray-800 hover:bg-gray-700' : 'bg-red-600'}`;
       camBtn.innerHTML = `<i data-lucide="${state.camOn ? 'video' : 'video-off'}" class="w-5 h-5 text-white"></i>`;
       lucide.createIcons();
     }
@@ -504,9 +516,7 @@
             targetId: senderId,
             sdp: pc.localDescription
           });
-        } catch (err) {
-          console.error('Lỗi Offer/Answer:', err);
-        }
+        } catch (err) {}
       });
 
       state.socket.on('webrtc-answer', async ({ senderId, sdp }) => {
@@ -573,14 +583,12 @@
       });
     }
 
-    // KHỞI TẠO PEER CONNECTION VỚI LUỒNG VIDEO GIỮ CHỖ SẴN CÓ
     function createPeerConnection(peerId) {
       if (state.peers[peerId]) return state.peers[peerId];
 
       const pc = new RTCPeerConnection(RTC_CONFIG);
       state.peers[peerId] = pc;
 
-      // Luôn đính kèm 1 track Audio (nếu có) và 1 track Video thật (hoặc Dummy Canvas Track)
       const mediaStream = new MediaStream();
       if (state.audioTrack) {
         const aSender = pc.addTrack(state.audioTrack, mediaStream);
@@ -602,7 +610,7 @@
         }
       };
 
-      pc.oniceconnectionstatechange = () => {
+      pc.oniceconnectionstatechange = async () => {
         const iceState = pc.iceConnectionState;
         if (state.participants[peerId]) {
           state.participants[peerId].iceState = iceState;
@@ -611,9 +619,13 @@
           document.getElementById('connDot').className = 'w-2 h-2 rounded-full bg-emerald-500';
           document.getElementById('connStatusText').textContent = 'WebRTC P2P Đã thông tuyến';
         } else if (iceState === 'failed' || iceState === 'disconnected') {
-          document.getElementById('connDot').className = 'w-2 h-2 rounded-full bg-red-500';
-          document.getElementById('connStatusText').textContent = 'Mạng P2P chập chờn (Đang nối lại...)';
-          pc.restartIce();
+          document.getElementById('connDot').className = 'w-2 h-2 rounded-full bg-amber-500';
+          document.getElementById('connStatusText').textContent = 'Đang khôi phục P2P...';
+          try {
+            const offer = await pc.createOffer({ iceRestart: true });
+            await pc.setLocalDescription(offer);
+            state.socket.emit('webrtc-offer', { targetId: peerId, sdp: pc.localDescription });
+          } catch (e) {}
         }
         renderParticipants();
       };
@@ -657,12 +669,9 @@
           targetId: peerId,
           sdp: pc.localDescription
         });
-      } catch (err) {
-        console.error('Lỗi gửi Offer:', err);
-      }
+      } catch (err) {}
     }
 
-    // THAY TRACK VIDEO VÀ GỬI OFFER TÁI THƯƠNG LƯỢNG ĐỂ ĐẢM BẢO BÊN NHẬN CẬP NHẬT KHUNG HÌNH
     async function syncVideoTrackToAllPeers(newVideoTrack) {
       const targetTrack = newVideoTrack || state.dummyVideoTrack;
       for (const [peerId, pc] of Object.entries(state.peers)) {
@@ -678,10 +687,13 @@
       }
     }
 
-    // CHIA SẺ MÀN HÌNH (TỐI ƯU 720P 15FPS ĐỂ TRUYỀN QUA 4G/TURN SIÊU MƯỢT)
     async function toggleScreenShare() {
       if (state.isSharingScreen) {
         stopScreenShare();
+        return;
+      }
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+        showToast('Trình duyệt trên điện thoại không hỗ trợ chia sẻ màn hình.');
         return;
       }
       try {
@@ -707,9 +719,7 @@
         updateControlButtons();
         renderParticipants();
         showToast('Đang chia sẻ màn hình tới mọi người');
-      } catch (err) {
-        console.log('Hủy chia sẻ màn hình');
-      }
+      } catch (err) {}
     }
 
     async function stopScreenShare() {
@@ -745,7 +755,7 @@
           }
           setupLocalAudioAnalyzer();
         } catch (e) {
-          showToast('Lỗi Micro (' + e.name + '): Hãy kiểm tra lại quyền truy cập Micro.');
+          showToast('Lỗi Micro (' + e.name + '): Hãy cấp quyền Micro cho trình duyệt.');
           return;
         }
       } else {
@@ -770,7 +780,7 @@
             await syncVideoTrackToAllPeers(state.videoTrack);
           }
         } catch (e) {
-          showToast('Lỗi Camera (' + e.name + '): Không tìm thấy Webcam trên máy.');
+          showToast('Lỗi Camera (' + e.name + '): Không tìm thấy Camera.');
           return;
         }
       } else {
@@ -801,14 +811,14 @@
       const screenBtn = document.getElementById('screenBtn');
       const handBtn = document.getElementById('handBtn');
 
-      micBtn.className = `w-12 h-12 rounded-full flex items-center justify-center transition ${state.micOn ? 'bg-gray-800 hover:bg-gray-700' : 'bg-red-600 hover:bg-red-500'}`;
-      micBtn.innerHTML = `<i data-lucide="${state.micOn ? 'mic' : 'mic-off'}" class="w-5 h-5 text-white"></i>`;
+      micBtn.className = `w-10 h-10 sm:w-12 sm:h-12 rounded-full flex items-center justify-center transition shrink-0 ${state.micOn ? 'bg-gray-800 hover:bg-gray-700' : 'bg-red-600 hover:bg-red-500'}`;
+      micBtn.innerHTML = `<i data-lucide="${state.micOn ? 'mic' : 'mic-off'}" class="w-4 h-4 sm:w-5 sm:h-5 text-white"></i>`;
 
-      camBtn.className = `w-12 h-12 rounded-full flex items-center justify-center transition ${state.camOn ? 'bg-gray-800 hover:bg-gray-700' : 'bg-red-600 hover:bg-red-500'}`;
-      camBtn.innerHTML = `<i data-lucide="${state.camOn ? 'video' : 'video-off'}" class="w-5 h-5 text-white"></i>`;
+      camBtn.className = `w-10 h-10 sm:w-12 sm:h-12 rounded-full flex items-center justify-center transition shrink-0 ${state.camOn ? 'bg-gray-800 hover:bg-gray-700' : 'bg-red-600 hover:bg-red-500'}`;
+      camBtn.innerHTML = `<i data-lucide="${state.camOn ? 'video' : 'video-off'}" class="w-4 h-4 sm:w-5 sm:h-5 text-white"></i>`;
 
-      screenBtn.className = `h-12 px-4 rounded-full flex items-center gap-2 transition text-sm font-medium ${state.isSharingScreen ? 'bg-blue-600 text-white' : 'bg-gray-800 hover:bg-gray-700 text-gray-200'}`;
-      handBtn.className = `w-12 h-12 rounded-full flex items-center justify-center transition ${state.handRaised ? 'bg-amber-500/20 border border-amber-500 text-amber-400' : 'bg-gray-800 hover:bg-gray-700 text-gray-200'}`;
+      screenBtn.className = `w-10 h-10 sm:w-auto sm:h-12 sm:px-4 rounded-full flex items-center justify-center gap-2 transition text-sm font-medium shrink-0 ${state.isSharingScreen ? 'bg-blue-600 text-white' : 'bg-gray-800 hover:bg-gray-700 text-gray-200'}`;
+      handBtn.className = `w-10 h-10 sm:w-12 sm:h-12 rounded-full flex items-center justify-center transition shrink-0 ${state.handRaised ? 'bg-amber-500/20 border border-amber-500 text-amber-400' : 'bg-gray-800 hover:bg-gray-700 text-gray-200'}`;
       lucide.createIcons();
     }
 
@@ -836,7 +846,8 @@
           document.getElementById('stopShareOverlayBtn').classList.add('hidden');
         }
 
-        grid.className = 'w-64 lg:w-72 flex flex-col gap-3 overflow-y-auto shrink-0';
+        // Responsive: Dải ngang trên Mobile (grid-cols-2), Cột dọc trên Desktop (lg:w-72)
+        grid.className = 'flex-1 lg:flex-initial lg:w-72 grid grid-cols-2 lg:flex lg:flex-col gap-2.5 sm:gap-3 overflow-y-auto no-scrollbar shrink-0';
       } else {
         stageContainer.classList.add('hidden');
         stageVideo.srcObject = null;
@@ -845,7 +856,7 @@
         if (count === 2) cols = 'grid-cols-1 md:grid-cols-2';
         else if (count <= 4) cols = 'grid-cols-2';
         else cols = 'grid-cols-2 lg:grid-cols-3';
-        grid.className = `flex-1 grid ${cols} gap-3 auto-rows-fr overflow-y-auto`;
+        grid.className = `flex-1 grid ${cols} gap-2.5 sm:gap-3 auto-rows-fr overflow-y-auto no-scrollbar`;
       }
 
       grid.innerHTML = '';
@@ -853,7 +864,7 @@
       list.forEach(user => {
         const card = document.createElement('div');
         card.id = `card-${user.id}`;
-        card.className = 'relative bg-[#1b1e24] rounded-2xl border border-gray-800 overflow-hidden flex items-center justify-center min-h-[160px] transition-all';
+        card.className = 'relative bg-[#1b1e24] rounded-2xl border border-gray-800 overflow-hidden flex items-center justify-center min-h-[120px] sm:min-h-[160px] transition-all';
 
         const stream = user.isLocal ? state.localPreviewStream : state.remoteStreams[user.id];
         const hasVideoTrack = stream && stream.getVideoTracks().length > 0;
@@ -871,11 +882,11 @@
         } else {
           const initial = user.name.charAt(0).toUpperCase();
           const connLabel = !user.isLocal && user.iceState && user.iceState !== 'connected' && user.iceState !== 'completed'
-            ? `<span class="text-[11px] text-amber-400 mt-2">Đang đồng bộ P2P (${user.iceState})...</span>`
-            : (user.screen ? `<span class="text-[11px] text-blue-400 mt-2">Đang trình chiếu màn hình</span>` : '');
+            ? `<span class="text-[10px] sm:text-[11px] text-amber-400 mt-1.5 text-center px-2">Đang nối P2P (${user.iceState})...</span>`
+            : (user.screen ? `<span class="text-[10px] sm:text-[11px] text-blue-400 mt-1.5">Đang trình chiếu</span>` : '');
           card.innerHTML += `
             <div class="flex flex-col items-center">
-              <div class="w-16 h-16 rounded-full bg-gradient-to-tr from-indigo-600 to-blue-500 flex items-center justify-center text-2xl font-bold text-white shadow-md">
+              <div class="w-12 h-12 sm:w-16 sm:h-16 rounded-full bg-gradient-to-tr from-indigo-600 to-blue-500 flex items-center justify-center text-xl sm:text-2xl font-bold text-white shadow-md">
                 ${initial}
               </div>
               ${connLabel}
@@ -884,13 +895,13 @@
         }
 
         const badge = document.createElement('div');
-        badge.className = 'absolute bottom-3 left-3 right-3 flex items-center justify-between pointer-events-none';
+        badge.className = 'absolute bottom-2 left-2 right-2 flex items-center justify-between pointer-events-none';
         badge.innerHTML = `
-          <div class="bg-gray-900/80 backdrop-blur-md px-2.5 py-1 rounded-lg text-xs font-medium text-white flex items-center gap-1.5 border border-gray-700/50">
-            ${!user.audio ? '<i data-lucide="mic-off" class="w-3.5 h-3.5 text-red-400"></i>' : ''}
-            <span class="truncate max-w-[140px]">${user.name}</span>
+          <div class="bg-gray-900/80 backdrop-blur-md px-2 py-1 rounded-lg text-[11px] sm:text-xs font-medium text-white flex items-center gap-1.5 border border-gray-700/50 max-w-[85%]">
+            ${!user.audio ? '<i data-lucide="mic-off" class="w-3 h-3 text-red-400 shrink-0"></i>' : ''}
+            <span class="truncate">${user.name}</span>
           </div>
-          ${user.hand ? '<div class="bg-amber-500 text-gray-950 p-1.5 rounded-lg shadow-lg"><i data-lucide="hand" class="w-4 h-4"></i></div>' : ''}
+          ${user.hand ? '<div class="bg-amber-500 text-gray-950 p-1 rounded-lg shadow-lg shrink-0"><i data-lucide="hand" class="w-3.5 h-3.5"></i></div>' : ''}
         `;
         card.appendChild(badge);
         grid.appendChild(card);
@@ -947,8 +958,8 @@
       document.getElementById('peopleTabContent').classList.toggle('hidden', tab !== 'people');
       document.getElementById('peopleTabContent').classList.toggle('flex', tab === 'people');
 
-      document.getElementById('tabChat').className = `px-3 py-1 rounded-md text-xs font-medium transition ${tab === 'chat' ? 'bg-gray-800 text-white' : 'text-gray-400 hover:text-white'}`;
-      document.getElementById('tabPeople').className = `px-3 py-1 rounded-md text-xs font-medium transition ${tab === 'people' ? 'bg-gray-800 text-white' : 'text-gray-400 hover:text-white'}`;
+      document.getElementById('tabChat').className = `px-3.5 py-1.5 sm:py-1 rounded-md text-xs font-medium transition ${tab === 'chat' ? 'bg-gray-800 text-white' : 'text-gray-400 hover:text-white'}`;
+      document.getElementById('tabPeople').className = `px-3.5 py-1.5 sm:py-1 rounded-md text-xs font-medium transition ${tab === 'people' ? 'bg-gray-800 text-white' : 'text-gray-400 hover:text-white'}`;
 
       if (tab === 'chat') document.getElementById('unreadBadge').classList.add('hidden');
     }
