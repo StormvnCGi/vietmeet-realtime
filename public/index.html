@@ -531,6 +531,7 @@
           await pc.setRemoteDescription(new RTCSessionDescription(sdp));
           const audioTrans = pc.getTransceivers().find(t => t.receiver?.track?.kind === 'audio');
           if (audioTrans) {
+            audioTrans.direction = 'sendrecv';
             state.audioSenders[senderId] = audioTrans.sender;
             if (state.audioTrack && state.micOn) {
               await audioTrans.sender.replaceTrack(state.audioTrack);
@@ -542,7 +543,9 @@
             targetId: senderId,
             sdp: pc.localDescription
           });
-        } catch (err) {}
+        } catch (err) {
+          console.error('Lỗi webrtc-offer:', err);
+        }
       });
 
       state.socket.on('webrtc-answer', async ({ senderId, sdp }) => {
