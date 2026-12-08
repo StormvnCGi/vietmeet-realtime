@@ -612,6 +612,7 @@
           }
           if (sender) {
             await sender.replaceTrack(state.audioTrack);
+            await sendOffer(peerId, pc);
           }
         }
 
@@ -859,7 +860,7 @@
         const pc = createPeerConnection(senderId, false);
         try {
           await pc.setRemoteDescription(new RTCSessionDescription(sdp));
-          const audioTrans = pc.getTransceivers().find(t => t.receiver?.track?.kind === 'audio');
+          let audioTrans = pc.getTransceivers().find(t => t.receiver?.track?.kind === 'audio');
           if (audioTrans) {
             audioTrans.direction = 'sendrecv';
             state.audioSenders[senderId] = audioTrans.sender;
@@ -873,6 +874,10 @@
             targetId: senderId,
             sdp: pc.localDescription
           });
+          // Báo lại cho bên gọi biết PC đã gắn luồng Micro sẵn sàng
+          if (state.audioTrack && state.micOn) {
+            setTimeout(() => sendOffer(senderId, pc), 300);
+          }
         } catch (err) {}
       });
 
