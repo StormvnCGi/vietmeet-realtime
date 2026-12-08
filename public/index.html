@@ -157,7 +157,7 @@
     </div>
 
     <footer class="h-20 px-4 bg-[#16191f] border-t border-gray-800/80 flex items-center justify-between shrink-0 z-20">
-      <div class="hidden md:flex items-center gap-2 text-xs text-gray-400 w-56">
+      <div class="hidden md:flex items-center gap-2 text-xs text-gray-400 w-60">
         <span id="connDot" class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
         <span id="connStatusText">Đang kết nối máy chủ...</span>
       </div>
@@ -199,7 +199,7 @@
         </button>
       </div>
 
-      <div class="flex items-center justify-end gap-2 w-auto md:w-56">
+      <div class="flex items-center justify-end gap-2 w-auto md:w-60">
         <button onclick="openSideTab('chat')" class="relative w-11 h-11 rounded-xl bg-gray-800/80 hover:bg-gray-700 flex items-center justify-center transition" title="Tin nhắn">
           <i data-lucide="message-square" class="w-5 h-5 text-gray-200"></i>
           <span id="unreadBadge" class="hidden absolute top-2 right-2 w-2.5 h-2.5 rounded-full bg-blue-500"></span>
@@ -226,14 +226,25 @@
       iceServers: [
         { urls: 'stun:stun.l.google.com:19302' },
         { urls: 'stun:stun1.l.google.com:19302' },
+        { urls: 'stun:stun2.l.google.com:19302' },
         { urls: 'stun:stun.cloudflare.com:3478' },
         {
-          urls: 'turn:a.relay.metered.ca:80',
-          username: 'e8dd65b92f62d3e365b90000',
-          credential: 'uWdWNmkhvyqTEAcO'
+          urls: 'turn:openrelay.metered.ca:80',
+          username: 'openrelayproject',
+          credential: 'openrelayproject'
         },
         {
-          urls: 'turn:a.relay.metered.ca:443',
+          urls: 'turn:openrelay.metered.ca:443',
+          username: 'openrelayproject',
+          credential: 'openrelayproject'
+        },
+        {
+          urls: 'turn:openrelay.metered.ca:443?transport=tcp',
+          username: 'openrelayproject',
+          credential: 'openrelayproject'
+        },
+        {
+          urls: 'turn:a.relay.metered.ca:80',
           username: 'e8dd65b92f62d3e365b90000',
           credential: 'uWdWNmkhvyqTEAcO'
         },
@@ -246,6 +257,19 @@
       iceCandidatePoolSize: 10
     };
 
+    // Tạo track video giữ chỗ từ Canvas ẩn để kênh RTP video luôn kích hoạt sẵn trên mọi trình duyệt
+    function createDummyVideoTrack() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 16;
+      canvas.height = 16;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, 16, 16);
+      const stream = canvas.captureStream(1);
+      const track = stream.getVideoTracks()[0];
+      return track;
+    }
+
     const state = {
       socket: null,
       roomId: '',
@@ -256,6 +280,7 @@
       handRaised: false,
       audioTrack: null,
       videoTrack: null,
+      dummyVideoTrack: null,
       screenTrack: null,
       localPreviewStream: new MediaStream(),
       screenPreviewStream: null,
@@ -280,6 +305,7 @@
       document.getElementById('userNameInput').value = savedName;
       updateInitials();
 
+      state.dummyVideoTrack = createDummyVideoTrack();
       await initLocalDevices();
     });
 
@@ -412,6 +438,12 @@
       connectSignalingServer();
     }
 
+    function getActiveOutgoingVideoTrack() {
+      if (state.isSharingScreen && state.screenTrack) return state.screenTrack;
+      if (state.camOn && state.videoTrack) return state.videoTrack;
+      return state.dummyVideoTrack;
+    }
+
     function connectSignalingServer() {
       state.socket = io({ transports: ['websocket', 'polling'] });
 
@@ -445,18 +477,12 @@
         setupLocalAudioAnalyzer();
       });
 
-      // Người mới vào chủ động gửi Offer (với đủ cả 2 kênh Audio + Video Transceiver)
       state.socket.on('existing-users', async (existingUsers) => {
         for (const [peerId, userData] of Object.entries(existingUsers)) {
           state.participants[peerId] = { ...userData, isLocal: false, iceState: 'connecting' };
           if (userData.screen) state.activeScreenUserId = peerId;
-          const pc = await createPeerConnection(peerId, true);
-          const offer = await pc.createOffer();
-          await pc.setLocalDescription(offer);
-          state.socket.emit('webrtc-offer', {
-            targetId: peerId,
-            sdp: pc.localDescription
-          });
+          const pc = createPeerConnection(peerId);
+          await sendOffer(peerId, pc);
         }
         renderParticipants();
       });
@@ -464,12 +490,12 @@
       state.socket.on('user-joined', ({ socketId, userData }) => {
         state.participants[socketId] = { ...userData, isLocal: false, iceState: 'connecting' };
         showToast(`${userData.name} đã tham gia phòng họp`);
+        createPeerConnection(socketId);
         renderParticipants();
       });
 
-      // Người ở sẵn trong phòng nhận Offer và trả lời Answer (kèm kênh Video cố định)
       state.socket.on('webrtc-offer', async ({ senderId, sdp }) => {
-        const pc = await createPeerConnection(senderId, false);
+        const pc = createPeerConnection(senderId);
         try {
           await pc.setRemoteDescription(new RTCSessionDescription(sdp));
           const answer = await pc.createAnswer();
@@ -547,26 +573,24 @@
       });
     }
 
-    // KHỞI TẠO KẾT NỐI P2P VỚI 2 TRANSCEIVER CỐ ĐỊNH (M-LINE 0: AUDIO, M-LINE 1: VIDEO)
-    async function createPeerConnection(peerId, isInitiator) {
+    // KHỞI TẠO PEER CONNECTION VỚI LUỒNG VIDEO GIỮ CHỖ SẴN CÓ
+    function createPeerConnection(peerId) {
       if (state.peers[peerId]) return state.peers[peerId];
 
       const pc = new RTCPeerConnection(RTC_CONFIG);
       state.peers[peerId] = pc;
 
-      // Chỉ người khởi tạo (Initiator) gọi addTransceiver; bên nhận sẽ tự khớp transceiver khi setRemoteDescription
-      if (isInitiator) {
-        const audioTrans = pc.addTransceiver('audio', { direction: 'sendrecv' });
-        const videoTrans = pc.addTransceiver('video', { direction: 'sendrecv' });
-        state.audioSenders[peerId] = audioTrans.sender;
-        state.videoSenders[peerId] = videoTrans.sender;
+      // Luôn đính kèm 1 track Audio (nếu có) và 1 track Video thật (hoặc Dummy Canvas Track)
+      const mediaStream = new MediaStream();
+      if (state.audioTrack) {
+        const aSender = pc.addTrack(state.audioTrack, mediaStream);
+        state.audioSenders[peerId] = aSender;
+      }
 
-        if (state.audioTrack) await audioTrans.sender.replaceTrack(state.audioTrack);
-        const activeVid = state.isSharingScreen && state.screenTrack ? state.screenTrack : state.videoTrack;
-        if (activeVid) await videoTrans.sender.replaceTrack(activeVid);
-      } else {
-        // Bên nhận lưu lại sender từ các transceiver được tạo ra sau khi nhận Offer
-        pc.ontrack = null; // Sẽ gán bên dưới
+      const initialVideoTrack = getActiveOutgoingVideoTrack();
+      if (initialVideoTrack) {
+        const vSender = pc.addTrack(initialVideoTrack, mediaStream);
+        state.videoSenders[peerId] = vSender;
       }
 
       pc.onicecandidate = (event) => {
@@ -584,38 +608,28 @@
           state.participants[peerId].iceState = iceState;
         }
         if (iceState === 'connected' || iceState === 'completed') {
+          document.getElementById('connDot').className = 'w-2 h-2 rounded-full bg-emerald-500';
           document.getElementById('connStatusText').textContent = 'WebRTC P2P Đã thông tuyến';
-        } else if (iceState === 'failed') {
-          document.getElementById('connStatusText').textContent = 'Lỗi kết nối P2P (Đang thử lại...)';
+        } else if (iceState === 'failed' || iceState === 'disconnected') {
+          document.getElementById('connDot').className = 'w-2 h-2 rounded-full bg-red-500';
+          document.getElementById('connStatusText').textContent = 'Mạng P2P chập chờn (Đang nối lại...)';
           pc.restartIce();
         }
         renderParticipants();
       };
 
-      pc.ontrack = async (event) => {
-        // Lưu lại sender tương ứng của bên nhận để sau này replaceTrack khi Share màn hình
-        if (!isInitiator && event.transceiver) {
-          if (event.track.kind === 'audio') {
-            state.audioSenders[peerId] = event.transceiver.sender;
-            if (state.audioTrack && !event.transceiver.sender.track) {
-              await event.transceiver.sender.replaceTrack(state.audioTrack);
-            }
-          } else if (event.track.kind === 'video') {
-            state.videoSenders[peerId] = event.transceiver.sender;
-            const activeVid = state.isSharingScreen && state.screenTrack ? state.screenTrack : state.videoTrack;
-            if (activeVid && !event.transceiver.sender.track) {
-              await event.transceiver.sender.replaceTrack(activeVid);
-            }
-          }
-        }
-
+      pc.ontrack = (event) => {
         if (!state.remoteStreams[peerId]) {
           state.remoteStreams[peerId] = new MediaStream();
         }
         const remoteStream = state.remoteStreams[peerId];
-        if (!remoteStream.getTracks().includes(event.track)) {
-          remoteStream.addTrack(event.track);
-        }
+
+        remoteStream.getTracks().forEach(t => {
+          if (t.kind === event.track.kind && t.id !== event.track.id) {
+            remoteStream.removeTrack(t);
+          }
+        });
+        remoteStream.addTrack(event.track);
 
         if (event.track.kind === 'audio') {
           let audioEl = document.getElementById(`audio-${peerId}`);
@@ -635,40 +649,36 @@
       return pc;
     }
 
-    // THAY TRACK VIDEO TỨC THÌ CHO MỌI PEER (KHÔNG CẦN TẠO LẠI OFFER)
+    async function sendOffer(peerId, pc) {
+      try {
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        state.socket.emit('webrtc-offer', {
+          targetId: peerId,
+          sdp: pc.localDescription
+        });
+      } catch (err) {
+        console.error('Lỗi gửi Offer:', err);
+      }
+    }
+
+    // THAY TRACK VIDEO VÀ GỬI OFFER TÁI THƯƠNG LƯỢNG ĐỂ ĐẢM BẢO BÊN NHẬN CẬP NHẬT KHUNG HÌNH
     async function syncVideoTrackToAllPeers(newVideoTrack) {
+      const targetTrack = newVideoTrack || state.dummyVideoTrack;
       for (const [peerId, pc] of Object.entries(state.peers)) {
         let sender = state.videoSenders[peerId];
         if (!sender) {
-          const videoTrans = pc.getTransceivers().find(t => t.receiver?.track?.kind === 'video');
-          if (videoTrans) {
-            sender = videoTrans.sender;
-            state.videoSenders[peerId] = sender;
-          }
+          sender = pc.getSenders().find(s => s.track && s.track.kind === 'video');
+          if (sender) state.videoSenders[peerId] = sender;
         }
         if (sender) {
-          await sender.replaceTrack(newVideoTrack);
+          await sender.replaceTrack(targetTrack);
+          await sendOffer(peerId, pc);
         }
       }
     }
 
-    async function syncAudioTrackToAllPeers(newAudioTrack) {
-      for (const [peerId, pc] of Object.entries(state.peers)) {
-        let sender = state.audioSenders[peerId];
-        if (!sender) {
-          const audioTrans = pc.getTransceivers().find(t => t.receiver?.track?.kind === 'audio');
-          if (audioTrans) {
-            sender = audioTrans.sender;
-            state.audioSenders[peerId] = sender;
-          }
-        }
-        if (sender) {
-          await sender.replaceTrack(newAudioTrack);
-        }
-      }
-    }
-
-    // CHIA SẺ MÀN HÌNH
+    // CHIA SẺ MÀN HÌNH (TỐI ƯU 720P 15FPS ĐỂ TRUYỀN QUA 4G/TURN SIÊU MƯỢT)
     async function toggleScreenShare() {
       if (state.isSharingScreen) {
         stopScreenShare();
@@ -676,7 +686,11 @@
       }
       try {
         const screenStream = await navigator.mediaDevices.getDisplayMedia({
-          video: { cursor: 'always' },
+          video: {
+            width: { ideal: 1280, max: 1920 },
+            height: { ideal: 720, max: 1080 },
+            frameRate: { ideal: 15, max: 24 }
+          },
           audio: false
         });
         state.screenPreviewStream = screenStream;
@@ -711,21 +725,24 @@
       }
       state.participants[state.socket.id].screen = false;
 
-      await syncVideoTrackToAllPeers(state.videoTrack || null);
+      await syncVideoTrackToAllPeers(state.camOn ? state.videoTrack : state.dummyVideoTrack);
 
       state.socket.emit('update-state', { screen: false });
       updateControlButtons();
       renderParticipants();
     }
 
-    // BẬT / TẮT MIC TRONG PHÒNG HỌP
     async function toggleMic() {
       if (!state.audioTrack) {
         try {
           const aStream = await navigator.mediaDevices.getUserMedia({ audio: true });
           state.audioTrack = aStream.getAudioTracks()[0];
           state.micOn = true;
-          await syncAudioTrackToAllPeers(state.audioTrack);
+          for (const [peerId, pc] of Object.entries(state.peers)) {
+            const aSender = pc.addTrack(state.audioTrack, new MediaStream([state.audioTrack]));
+            state.audioSenders[peerId] = aSender;
+            await sendOffer(peerId, pc);
+          }
           setupLocalAudioAnalyzer();
         } catch (e) {
           showToast('Lỗi Micro (' + e.name + '): Hãy kiểm tra lại quyền truy cập Micro.');
@@ -742,7 +759,6 @@
       renderParticipants();
     }
 
-    // BẬT / TẮT CAMERA TRONG PHÒNG HỌP
     async function toggleCam() {
       if (!state.videoTrack) {
         try {
@@ -760,6 +776,9 @@
       } else {
         state.camOn = !state.camOn;
         state.videoTrack.enabled = state.camOn;
+        if (!state.isSharingScreen) {
+          await syncVideoTrackToAllPeers(state.camOn ? state.videoTrack : state.dummyVideoTrack);
+        }
       }
 
       state.participants[state.socket.id].video = state.camOn;
@@ -793,7 +812,6 @@
       lucide.createIcons();
     }
 
-    // HIỂN THỊ LƯỚI VIDEO & SÂN KHẤU CHIA SẺ MÀN HÌNH
     function renderParticipants() {
       const list = Object.values(state.participants);
       document.getElementById('participantCountBadge').textContent = `${list.length} người`;
@@ -804,21 +822,16 @@
 
       if (state.activeScreenUserId && state.participants[state.activeScreenUserId]) {
         const presenter = state.participants[state.activeScreenUserId];
-        // Hiện khung trình chiếu TRƯỚC khi gán srcObject và gọi play()
         stageContainer.classList.remove('hidden');
         document.getElementById('stageLabel').textContent = `${presenter.name} đang chia sẻ màn hình`;
 
         if (presenter.isLocal) {
-          if (stageVideo.srcObject !== state.screenPreviewStream) {
-            stageVideo.srcObject = state.screenPreviewStream;
-          }
+          stageVideo.srcObject = state.screenPreviewStream;
           stageVideo.play().catch(() => {});
           document.getElementById('stopShareOverlayBtn').classList.remove('hidden');
         } else {
           const remoteStream = state.remoteStreams[presenter.id] || null;
-          if (stageVideo.srcObject !== remoteStream) {
-            stageVideo.srcObject = remoteStream;
-          }
+          stageVideo.srcObject = remoteStream;
           stageVideo.play().catch(() => {});
           document.getElementById('stopShareOverlayBtn').classList.add('hidden');
         }
@@ -844,7 +857,6 @@
 
         const stream = user.isLocal ? state.localPreviewStream : state.remoteStreams[user.id];
         const hasVideoTrack = stream && stream.getVideoTracks().length > 0;
-        // Trên thẻ thành viên nhỏ, chỉ hiện video nếu người đó bật Camera (màn hình share đã hiện ở khung lớn)
         const showVideo = hasVideoTrack && user.video && !user.screen;
 
         if (showVideo) {
