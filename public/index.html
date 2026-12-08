@@ -1376,6 +1376,8 @@
     }
 
     function toggleReactionMenu() { document.getElementById('reactionMenu').classList.toggle('hidden'); }
+    function toggleMoreMenu() { document.getElementById('moreMenu').classList.toggle('hidden'); }
+    function closeMoreMenu() { document.getElementById('moreMenu').classList.add('hidden'); }
     function emitReaction(emoji) {
       document.getElementById('reactionMenu').classList.add('hidden');
       if (state.socket) state.socket.emit('send-reaction', emoji);
