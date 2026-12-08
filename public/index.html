@@ -113,7 +113,6 @@
 
     <div class="flex-1 flex overflow-hidden relative">
       <main id="videoStage" class="flex-1 p-2.5 sm:p-4 flex flex-col lg:flex-row gap-2.5 sm:gap-4 overflow-hidden relative">
-        <!-- Khung trình chiếu chia sẻ màn hình -->
         <div id="stageContainer" class="hidden w-full h-[55%] lg:h-full lg:flex-1 bg-[#181b20] rounded-2xl border border-gray-800 relative overflow-hidden flex items-center justify-center shrink-0">
           <video id="stageVideo" autoplay playsinline muted class="w-full h-full object-contain bg-black"></video>
           <div class="absolute top-2.5 left-2.5 bg-gray-900/85 backdrop-blur-md px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-medium text-blue-300 flex items-center gap-1.5 border border-gray-700/60 max-w-[75%] truncate">
@@ -125,12 +124,10 @@
           </button>
         </div>
 
-        <!-- Lưới Video người tham gia -->
         <div id="videoGrid" class="flex-1 grid gap-2.5 sm:gap-3 auto-rows-fr overflow-y-auto no-scrollbar"></div>
         <div id="reactionLayer" class="pointer-events-none absolute inset-0 overflow-hidden z-30"></div>
       </main>
 
-      <!-- Bảng Chat & Thành viên -->
       <aside id="sidePanel" class="hidden fixed inset-0 sm:static sm:inset-auto w-full sm:w-96 bg-[#16191f] sm:border-l border-gray-800 flex flex-col shrink-0 z-40">
         <div class="h-14 sm:h-12 px-4 border-b border-gray-800 flex items-center justify-between bg-[#16191f]">
           <div class="flex gap-1 bg-gray-900 p-1 rounded-lg">
@@ -165,7 +162,6 @@
       </aside>
     </div>
 
-    <!-- Thanh điều khiển dưới cùng -->
     <footer class="h-16 sm:h-20 px-2 sm:px-4 bg-[#16191f] border-t border-gray-800/80 flex items-center justify-between shrink-0 z-20">
       <div class="hidden lg:flex items-center gap-2 text-xs text-gray-400 w-56">
         <span id="connDot" class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
@@ -227,14 +223,14 @@
     <img id="lightboxImg" src="" class="max-w-full max-h-full rounded-xl shadow-2xl object-contain" />
   </div>
 
-  <div id="remoteAudioContainer" class="hidden"></div>
+  <div id="remoteAudioContainer"></div>
   <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 bg-gray-900/95 border border-gray-700 text-white text-xs sm:text-sm px-4 py-2 rounded-xl shadow-2xl opacity-0 pointer-events-none transition-opacity duration-300 z-50 text-center max-w-[90vw]"></div>
 
   <script>
     lucide.createIcons();
 
     // =========================================================================
-    // DÁN USERNAME VÀ CREDENTIAL (PASSWORD) METERED CỦA BẠN VÀO 4 CHỖ DƯỚI ĐÂY
+    // DÁN USERNAME VÀ CREDENTIAL (PASSWORD) METERED CỦA BẠN VÀO 2 DÒNG DƯỚI ĐÂY
     // =========================================================================
     const TURN_USER = 'DÁN_USERNAME_CỦA_BẠN_VÀO_ĐÂY';
     const TURN_PASS = 'DÁN_CREDENTIAL_CỦA_BẠN_VÀO_ĐÂY';
@@ -245,23 +241,23 @@
         { urls: 'stun:stun.relay.metered.ca:80' },
         {
           urls: 'turn:global.relay.metered.ca:80',
-          username: '00f5f5515e9bdaa60edc5201',
-          credential: 'FUjQXFYfQu9pzvEM'
+          username: TURN_USER,
+          credential: TURN_PASS
         },
         {
           urls: 'turn:global.relay.metered.ca:80?transport=tcp',
-          username: '00f5f5515e9bdaa60edc5201',
-          credential: 'FUjQXFYfQu9pzvEM'
+          username: TURN_USER,
+          credential: TURN_PASS
         },
         {
           urls: 'turn:global.relay.metered.ca:443',
-          username: '00f5f5515e9bdaa60edc5201',
-          credential: 'FUjQXFYfQu9pzvEM'
+          username: TURN_USER,
+          credential: TURN_PASS
         },
         {
           urls: 'turns:global.relay.metered.ca:443?transport=tcp',
-          username: '00f5f5515e9bdaa60edc5201',
-          credential: 'FUjQXFYfQu9pzvEM'
+          username: TURN_USER,
+          credential: TURN_PASS
         }
       ],
       iceCandidatePoolSize: 10
@@ -447,6 +443,12 @@
       localStorage.setItem('vietmeet_name', name);
       window.history.replaceState({}, '', `?room=${encodeURIComponent(room)}`);
 
+      // Mở khóa âm thanh trên trình duyệt di động ngay trong thao tác chạm của người dùng
+      try {
+        const unlockCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (unlockCtx.state === 'suspended') unlockCtx.resume();
+      } catch (e) {}
+
       document.getElementById('lobbyScreen').classList.add('hidden');
       document.getElementById('meetingScreen').classList.remove('hidden');
       document.getElementById('headerRoomCode').textContent = room;
@@ -603,10 +605,13 @@
 
       const mediaStream = new MediaStream();
       if (isInitiator) {
-        const audioTrans = pc.addTransceiver('audio', { direction: 'sendrecv' });
-        state.audioSenders[peerId] = audioTrans.sender;
         if (state.audioTrack && state.micOn) {
-          audioTrans.sender.replaceTrack(state.audioTrack);
+          // Đính kèm track thật trực tiếp để bên nhận nghe thấy ngay khi vừa vào phòng
+          const aSender = pc.addTrack(state.audioTrack, mediaStream);
+          state.audioSenders[peerId] = aSender;
+        } else {
+          const audioTrans = pc.addTransceiver('audio', { direction: 'sendrecv' });
+          state.audioSenders[peerId] = audioTrans.sender;
         }
       }
 
@@ -649,30 +654,32 @@
       };
 
       pc.ontrack = (event) => {
-        if (!state.remoteStreams[peerId]) {
-          state.remoteStreams[peerId] = new MediaStream();
-        }
-        const remoteStream = state.remoteStreams[peerId];
-
-        remoteStream.getTracks().forEach(t => {
-          if (t.kind === event.track.kind && t.id !== event.track.id) {
-            remoteStream.removeTrack(t);
-          }
-        });
-        remoteStream.addTrack(event.track);
-
         if (event.track.kind === 'audio') {
+          // Tách riêng luồng Audio thuần túy không gộp chung với Video để tránh trình duyệt di động chặn autoplay
+          const audioOnlyStream = new MediaStream([event.track]);
           let audioEl = document.getElementById(`audio-${peerId}`);
           if (!audioEl) {
             audioEl = document.createElement('audio');
             audioEl.id = `audio-${peerId}`;
             audioEl.autoplay = true;
+            audioEl.setAttribute('playsinline', '');
             document.getElementById('remoteAudioContainer').appendChild(audioEl);
           }
-          audioEl.srcObject = remoteStream;
-          audioEl.play().catch(() => {});
+          audioEl.srcObject = audioOnlyStream;
+          audioEl.play().catch(() => {
+            showToast('Chạm vào màn hình để bật âm thanh người nói');
+          });
+          return;
         }
 
+        if (!state.remoteStreams[peerId]) {
+          state.remoteStreams[peerId] = new MediaStream();
+        }
+        const remoteStream = state.remoteStreams[peerId];
+        remoteStream.getVideoTracks().forEach(t => {
+          if (t.id !== event.track.id) remoteStream.removeTrack(t);
+        });
+        remoteStream.addTrack(event.track);
         renderParticipants();
       };
 
