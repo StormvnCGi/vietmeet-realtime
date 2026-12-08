@@ -1,0 +1,850 @@
+<!DOCTYPE html>
+<html lang="vi" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VietMeet Live - Phòng họp trực tuyến WebRTC</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Thư viện Socket.IO Client tự động phục vụ từ server.js -->
+  <script src="/socket.io/socket.io.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #111317;
+      color: #f3f4f6;
+      overflow: hidden;
+    }
+    .mirror { transform: scaleX(-1); }
+    @keyframes floatUp {
+      0% { transform: translateY(0) scale(0.8); opacity: 0; }
+      15% { opacity: 1; transform: translateY(-20px) scale(1.1); }
+      100% { transform: translateY(-280px) scale(1); opacity: 0; }
+    }
+    .reaction-float {
+      animation: floatUp 2.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    .speaking-ring {
+      box-shadow: 0 0 0 2.5px #3b82f6, 0 0 18px rgba(59, 130, 246, 0.45);
+    }
+  </style>
+</head>
+<body class="h-screen w-screen flex flex-col select-none">
+
+  <!-- MÀN HÌNH 1: SẢNH CHỜ (PRE-JOIN LOBBY) -->
+  <div id="lobbyScreen" class="flex-1 flex flex-col lg:flex-row items-center justify-center p-6 gap-8 bg-[#111317]">
+    <div class="w-full max-w-xl flex flex-col gap-3">
+      <div class="relative aspect-video bg-[#1b1e24] rounded-2xl overflow-hidden border border-gray-800 shadow-2xl flex items-center justify-center">
+        <video id="lobbyVideo" autoplay muted playsinline class="w-full h-full object-cover mirror hidden"></video>
+        <div id="lobbyAvatar" class="flex flex-col items-center gap-3">
+          <div class="w-24 h-24 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center text-3xl font-bold shadow-lg">
+            <span id="lobbyInitials">B</span>
+          </div>
+          <p class="text-sm text-gray-400">Camera đang tắt</p>
+        </div>
+
+        <div class="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-3 bg-gray-900/85 backdrop-blur-md px-4 py-2 rounded-full border border-gray-700/70">
+          <button id="lobbyMicBtn" onclick="toggleLobbyMic()" class="w-11 h-11 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition">
+            <i data-lucide="mic" class="w-5 h-5 text-white"></i>
+          </button>
+          <button id="lobbyCamBtn" onclick="toggleLobbyCam()" class="w-11 h-11 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition">
+            <i data-lucide="video" class="w-5 h-5 text-white"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="w-full max-w-md bg-[#181b20] p-7 rounded-2xl border border-gray-800 shadow-xl flex flex-col gap-5">
+      <div>
+        <div class="flex items-center gap-2 text-blue-400 font-semibold text-sm mb-1">
+          <i data-lucide="video" class="w-4 h-4"></i>
+          <span>VietMeet WebRTC Real-time</span>
+        </div>
+        <h1 class="text-2xl font-bold text-white">Sẵn sàng tham gia?</h1>
+      </div>
+
+      <div>
+        <label class="block text-xs font-medium text-gray-400 uppercase tracking-wider mb-1.5">Tên hiển thị của bạn</label>
+        <input id="userNameInput" type="text" placeholder="Nhập tên của bạn..." oninput="updateInitials()"
+          class="w-full bg-[#111317] border border-gray-700 focus:border-blue-500 rounded-xl px-4 py-3 text-white outline-none transition" />
+      </div>
+
+      <div>
+        <label class="block text-xs font-medium text-gray-400 uppercase tracking-wider mb-1.5">Mã phòng họp</label>
+        <div class="flex gap-2">
+          <input id="roomCodeInput" type="text"
+            class="flex-1 bg-[#111317] border border-gray-700 focus:border-blue-500 rounded-xl px-4 py-2.5 text-sm font-mono text-blue-300 outline-none" />
+          <button onclick="copyInviteLink()" class="px-3.5 py-2.5 bg-gray-800 hover:bg-gray-700 rounded-xl text-sm font-medium flex items-center gap-1.5 transition" title="Sao chép link mời">
+            <i data-lucide="link" class="w-4 h-4"></i>
+            <span>Link mời</span>
+          </button>
+        </div>
+      </div>
+
+      <button onclick="joinMeeting()" class="w-full py-3.5 bg-blue-600 hover:bg-blue-500 active:scale-[0.99] text-white font-semibold rounded-xl shadow-lg shadow-blue-600/25 transition flex items-center justify-center gap-2 mt-1">
+        <span>Tham gia ngay</span>
+        <i data-lucide="arrow-right" class="w-4 h-4"></i>
+      </button>
+    </div>
+  </div>
+
+  <!-- MÀN HÌNH 2: PHÒNG HỌP CHÍNH -->
+  <div id="meetingScreen" class="hidden flex-1 flex flex-col h-full overflow-hidden">
+    <!-- Thanh tiêu đề -->
+    <header class="h-14 px-5 bg-[#16191f] border-b border-gray-800/80 flex items-center justify-between shrink-0">
+      <div class="flex items-center gap-3">
+        <div class="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center font-bold text-white">V</div>
+        <span class="font-semibold text-gray-100">VietMeet</span>
+        <span class="text-gray-600">|</span>
+        <button onclick="copyInviteLink()" class="flex items-center gap-1.5 text-xs bg-gray-800/90 hover:bg-gray-700 px-2.5 py-1 rounded-md text-gray-300 font-mono transition">
+          <span id="headerRoomCode"></span>
+          <i data-lucide="copy" class="w-3.5 h-3.5 text-blue-400"></i>
+        </button>
+      </div>
+      <div class="flex items-center gap-3 text-xs text-gray-400">
+        <span id="meetingTimer" class="font-mono bg-gray-800/70 px-2.5 py-1 rounded-md text-gray-200">00:00</span>
+        <span id="participantCountBadge" class="bg-blue-600/20 text-blue-400 border border-blue-500/30 px-2.5 py-1 rounded-md font-medium">1 người</span>
+      </div>
+    </header>
+
+    <!-- Khu vực trung tâm -->
+    <div class="flex-1 flex overflow-hidden relative">
+      <main id="videoStage" class="flex-1 p-4 flex gap-4 overflow-hidden relative">
+        <!-- Vùng trình chiếu khi có người chia sẻ màn hình hoặc ghim -->
+        <div id="stageContainer" class="hidden flex-1 bg-[#181b20] rounded-2xl border border-gray-800 relative overflow-hidden flex items-center justify-center">
+          <video id="stageVideo" autoplay playsinline class="w-full h-full object-contain bg-black"></video>
+          <div class="absolute top-3 left-3 bg-gray-900/85 backdrop-blur-md px-3 py-1.5 rounded-lg text-xs font-medium text-blue-300 flex items-center gap-2 border border-gray-700/60">
+            <i data-lucide="monitor-up" class="w-4 h-4"></i>
+            <span id="stageLabel">Đang trình chiếu</span>
+          </div>
+          <button id="stopShareOverlayBtn" onclick="stopScreenShare()" class="hidden absolute top-3 right-3 bg-red-600 hover:bg-red-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-lg transition">
+            Dừng chia sẻ
+          </button>
+        </div>
+
+        <!-- Lưới Video người tham gia -->
+        <div id="videoGrid" class="flex-1 grid gap-3 auto-rows-fr overflow-y-auto"></div>
+        <div id="reactionLayer" class="pointer-events-none absolute inset-0 overflow-hidden z-30"></div>
+      </main>
+
+      <!-- Thanh bên: Chat & Thành viên -->
+      <aside id="sidePanel" class="hidden w-80 sm:w-96 bg-[#16191f] border-l border-gray-800 flex flex-col shrink-0 z-20">
+        <div class="h-12 px-4 border-b border-gray-800 flex items-center justify-between">
+          <div class="flex gap-1 bg-gray-900 p-1 rounded-lg">
+            <button onclick="switchSideTab('chat')" id="tabChat" class="px-3 py-1 rounded-md text-xs font-medium bg-gray-800 text-white transition">Tin nhắn</button>
+            <button onclick="switchSideTab('people')" id="tabPeople" class="px-3 py-1 rounded-md text-xs font-medium text-gray-400 hover:text-white transition">Thành viên</button>
+          </div>
+          <button onclick="toggleSidePanel()" class="p-1.5 hover:bg-gray-800 rounded-lg text-gray-400">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <div id="chatTabContent" class="flex-1 flex flex-col overflow-hidden">
+          <div id="chatMessages" class="flex-1 p-4 overflow-y-auto flex flex-col gap-3 text-sm">
+            <div class="bg-gray-800/50 text-gray-400 text-xs p-3 rounded-xl text-center">
+              Tin nhắn được đồng bộ trực tiếp với tất cả thành viên trong phòng.
+            </div>
+          </div>
+          <form onsubmit="sendChatMessage(event)" class="p-3 border-t border-gray-800 flex gap-2">
+            <input id="chatInput" type="text" placeholder="Nhập tin nhắn..." class="flex-1 bg-[#111317] border border-gray-700 focus:border-blue-500 rounded-xl px-3.5 py-2 text-sm text-white outline-none" />
+            <button type="submit" class="p-2.5 bg-blue-600 hover:bg-blue-500 rounded-xl text-white transition">
+              <i data-lucide="send" class="w-4 h-4"></i>
+            </button>
+          </form>
+        </div>
+
+        <div id="peopleTabContent" class="hidden flex-1 p-4 overflow-y-auto flex-col gap-2"></div>
+      </aside>
+    </div>
+
+    <!-- Thanh điều khiển dưới cùng -->
+    <footer class="h-20 px-4 bg-[#16191f] border-t border-gray-800/80 flex items-center justify-between shrink-0 z-20">
+      <div class="hidden md:flex items-center gap-2 text-xs text-gray-400 w-44">
+        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+        <span>WebRTC P2P Đã kết nối</span>
+      </div>
+
+      <div class="flex items-center gap-2.5 sm:gap-3 mx-auto">
+        <button id="micBtn" onclick="toggleMic()" class="w-12 h-12 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition" title="Bật/Tắt Micro">
+          <i data-lucide="mic" class="w-5 h-5 text-white"></i>
+        </button>
+
+        <button id="camBtn" onclick="toggleCam()" class="w-12 h-12 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition" title="Bật/Tắt Camera">
+          <i data-lucide="video" class="w-5 h-5 text-white"></i>
+        </button>
+
+        <button id="screenBtn" onclick="toggleScreenShare()" class="h-12 px-4 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center gap-2 transition text-sm font-medium" title="Chia sẻ màn hình">
+          <i data-lucide="monitor-up" class="w-5 h-5 text-blue-400"></i>
+          <span class="hidden sm:inline">Chia sẻ màn hình</span>
+        </button>
+
+        <div class="relative">
+          <button onclick="toggleReactionMenu()" class="w-12 h-12 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition" title="Thả cảm xúc">
+            <i data-lucide="smile" class="w-5 h-5 text-amber-400"></i>
+          </button>
+          <div id="reactionMenu" class="hidden absolute bottom-14 left-1/2 -translate-x-1/2 bg-gray-900 border border-gray-700 rounded-full px-3 py-1.5 flex items-center gap-2 shadow-2xl">
+            <button onclick="emitReaction('👍')" class="hover:scale-125 transition text-xl">👍</button>
+            <button onclick="emitReaction('❤️')" class="hover:scale-125 transition text-xl">❤️</button>
+            <button onclick="emitReaction('👏')" class="hover:scale-125 transition text-xl">👏</button>
+            <button onclick="emitReaction('😂')" class="hover:scale-125 transition text-xl">😂</button>
+            <button onclick="emitReaction('🎉')" class="hover:scale-125 transition text-xl">🎉</button>
+          </div>
+        </div>
+
+        <button id="handBtn" onclick="toggleHand()" class="w-12 h-12 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition" title="Giơ tay phát biểu">
+          <i data-lucide="hand" class="w-5 h-5 text-gray-200"></i>
+        </button>
+
+        <button onclick="leaveMeeting()" class="h-12 px-5 rounded-full bg-red-600 hover:bg-red-500 text-white font-semibold flex items-center gap-2 transition shadow-lg shadow-red-600/20 ml-1">
+          <i data-lucide="phone-off" class="w-5 h-5"></i>
+          <span class="hidden sm:inline">Rời phòng</span>
+        </button>
+      </div>
+
+      <div class="flex items-center justify-end gap-2 w-auto md:w-44">
+        <button onclick="openSideTab('chat')" class="relative w-11 h-11 rounded-xl bg-gray-800/80 hover:bg-gray-700 flex items-center justify-center transition" title="Tin nhắn">
+          <i data-lucide="message-square" class="w-5 h-5 text-gray-200"></i>
+          <span id="unreadBadge" class="hidden absolute top-2 right-2 w-2.5 h-2.5 rounded-full bg-blue-500"></span>
+        </button>
+        <button onclick="openSideTab('people')" class="w-11 h-11 rounded-xl bg-gray-800/80 hover:bg-gray-700 flex items-center justify-center transition" title="Thành viên">
+          <i data-lucide="users" class="w-5 h-5 text-gray-200"></i>
+        </button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Toast thông báo -->
+  <div id="toast" class="fixed top-5 left-1/2 -translate-x-1/2 bg-gray-900/95 border border-gray-700 text-white text-sm px-4 py-2.5 rounded-xl shadow-2xl opacity-0 pointer-events-none transition-opacity duration-300 z-50"></div>
+
+  <script>
+    lucide.createIcons();
+
+    // Cấu hình STUN servers của Google để kết nối xuyên NAT/Router
+    const RTC_CONFIG = {
+      iceServers: [
+        { urls: 'stun:stun.l.google.com:19302' },
+        { urls: 'stun:stun1.l.google.com:19302' }
+      ]
+    };
+
+    const state = {
+      socket: null,
+      roomId: '',
+      myName: '',
+      micOn: true,
+      camOn: true,
+      isSharingScreen: false,
+      handRaised: false,
+      localCamStream: null,
+      screenStream: null,
+      peers: {},          // { socketId: RTCPeerConnection }
+      remoteStreams: {},  // { socketId: MediaStream }
+      participants: {},   // { socketId: { id, name, audio, video, screen, hand } }
+      activeScreenUserId: null,
+      activeSideTab: null,
+      secondsElapsed: 0,
+      timerInterval: null
+    };
+
+    // Tự động lấy mã phòng từ URL (?room=...) hoặc tạo mã ngẫu nhiên
+    window.addEventListener('DOMContentLoaded', async () => {
+      const urlParams = new URLSearchParams(window.location.search);
+      const roomFromUrl = urlParams.get('room');
+      const generatedRoom = roomFromUrl || `${randStr(3)}-${randStr(4)}-${randStr(3)}`;
+      document.getElementById('roomCodeInput').value = generatedRoom;
+
+      const savedName = localStorage.getItem('vietmeet_name') || 'Thành viên';
+      document.getElementById('userNameInput').value = savedName;
+      updateInitials();
+
+      await initLocalMedia();
+    });
+
+    function randStr(len) {
+      return Math.random().toString(36).substring(2, 2 + len);
+    }
+
+    function updateInitials() {
+      const val = document.getElementById('userNameInput').value.trim();
+      document.getElementById('lobbyInitials').textContent = val ? val.charAt(0).toUpperCase() : 'B';
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('opacity-0');
+      setTimeout(() => el.classList.add('opacity-0'), 2800);
+    }
+
+    function copyInviteLink() {
+      const roomCode = document.getElementById('roomCodeInput').value.trim() || state.roomId;
+      const inviteUrl = `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(roomCode)}`;
+      navigator.clipboard.writeText(inviteUrl);
+      showToast('Đã sao chép đường link mời họp!');
+    }
+
+    // Khởi tạo Camera & Mic ở sảnh chờ
+    async function initLocalMedia() {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+        state.localCamStream = stream;
+        const lobbyVideo = document.getElementById('lobbyVideo');
+        lobbyVideo.srcObject = stream;
+        lobbyVideo.classList.remove('hidden');
+        document.getElementById('lobbyAvatar').classList.add('hidden');
+      } catch (err) {
+        state.camOn = false;
+        state.micOn = false;
+        updateLobbyButtons();
+        showToast('Không truy cập được Camera/Mic. Bạn vẫn có thể tham gia để xem.');
+      }
+    }
+
+    function toggleLobbyMic() {
+      if (!state.localCamStream) return;
+      state.micOn = !state.micOn;
+      state.localCamStream.getAudioTracks().forEach(t => t.enabled = state.micOn);
+      updateLobbyButtons();
+    }
+
+    function toggleLobbyCam() {
+      if (!state.localCamStream) return;
+      state.camOn = !state.camOn;
+      state.localCamStream.getVideoTracks().forEach(t => t.enabled = state.camOn);
+      const lobbyVideo = document.getElementById('lobbyVideo');
+      const lobbyAvatar = document.getElementById('lobbyAvatar');
+      if (state.camOn) {
+        lobbyVideo.classList.remove('hidden');
+        lobbyAvatar.classList.add('hidden');
+      } else {
+        lobbyVideo.classList.add('hidden');
+        lobbyAvatar.classList.remove('hidden');
+      }
+      updateLobbyButtons();
+    }
+
+    function updateLobbyButtons() {
+      const micBtn = document.getElementById('lobbyMicBtn');
+      const camBtn = document.getElementById('lobbyCamBtn');
+      micBtn.className = `w-11 h-11 rounded-full flex items-center justify-center transition ${state.micOn ? 'bg-gray-800 hover:bg-gray-700' : 'bg-red-600'}`;
+      micBtn.innerHTML = `<i data-lucide="${state.micOn ? 'mic' : 'mic-off'}" class="w-5 h-5 text-white"></i>`;
+      camBtn.className = `w-11 h-11 rounded-full flex items-center justify-center transition ${state.camOn ? 'bg-gray-800 hover:bg-gray-700' : 'bg-red-600'}`;
+      camBtn.innerHTML = `<i data-lucide="${state.camOn ? 'video' : 'video-off'}" class="w-5 h-5 text-white"></i>`;
+      lucide.createIcons();
+    }
+
+    // THAM GIA PHÒNG HỌP VÀ KẾT NỐI SOCKET.IO
+    function joinMeeting() {
+      const name = document.getElementById('userNameInput').value.trim() || 'Thành viên';
+      const room = document.getElementById('roomCodeInput').value.trim() || randStr(8);
+
+      state.myName = name;
+      state.roomId = room;
+      localStorage.setItem('vietmeet_name', name);
+
+      // Cập nhật URL để tiện sao chép
+      window.history.replaceState({}, '', `?room=${encodeURIComponent(room)}`);
+
+      document.getElementById('lobbyScreen').classList.add('hidden');
+      document.getElementById('meetingScreen').classList.remove('hidden');
+      document.getElementById('headerRoomCode').textContent = room;
+
+      startMeetingTimer();
+      connectSignalingServer();
+    }
+
+    function connectSignalingServer() {
+      state.socket = io();
+
+      state.socket.on('connect', () => {
+        const myId = state.socket.id;
+        state.participants[myId] = {
+          id: myId,
+          name: `${state.myName} (Bạn)`,
+          audio: state.micOn,
+          video: state.camOn,
+          screen: false,
+          hand: false,
+          isLocal: true
+        };
+
+        state.socket.emit('join-room', {
+          roomId: state.roomId,
+          userData: {
+            name: state.myName,
+            audio: state.micOn,
+            video: state.camOn
+          }
+        });
+
+        updateControlButtons();
+        renderParticipants();
+        setupLocalAudioAnalyzer();
+      });
+
+      // Nhận danh sách người đang ở trong phòng -> Chủ động gửi WebRTC Offer tới từng người
+      state.socket.on('existing-users', async (existingUsers) => {
+        for (const [peerId, userData] of Object.entries(existingUsers)) {
+          state.participants[peerId] = { ...userData, isLocal: false };
+          if (userData.screen) state.activeScreenUserId = peerId;
+          await createPeerConnection(peerId, true);
+        }
+        renderParticipants();
+      });
+
+      // Có người mới tham gia -> Chờ họ gửi Offer
+      state.socket.on('user-joined', ({ socketId, userData }) => {
+        state.participants[socketId] = { ...userData, isLocal: false };
+        showToast(`${userData.name} đã tham gia phòng họp`);
+        renderParticipants();
+      });
+
+      // Nhận WebRTC Offer
+      state.socket.on('webrtc-offer', async ({ senderId, sdp }) => {
+        const pc = await createPeerConnection(senderId, false);
+        await pc.setRemoteDescription(new RTCSessionDescription(sdp));
+        const answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
+        state.socket.emit('webrtc-answer', {
+          targetId: senderId,
+          sdp: pc.localDescription
+        });
+      });
+
+      // Nhận WebRTC Answer
+      state.socket.on('webrtc-answer', async ({ senderId, sdp }) => {
+        const pc = state.peers[senderId];
+        if (pc) {
+          await pc.setRemoteDescription(new RTCSessionDescription(sdp));
+        }
+      });
+
+      // Nhận ICE Candidate
+      state.socket.on('webrtc-ice-candidate', async ({ senderId, candidate }) => {
+        const pc = state.peers[senderId];
+        if (pc && candidate) {
+          try {
+            await pc.addIceCandidate(new RTCIceCandidate(candidate));
+          } catch (e) {
+            console.error('Lỗi thêm ICE Candidate:', e);
+          }
+        }
+      });
+
+      // Cập nhật trạng thái Mic/Cam/Screen/Hand của người khác
+      state.socket.on('user-state-updated', ({ socketId, state: partialState }) => {
+        if (state.participants[socketId]) {
+          Object.assign(state.participants[socketId], partialState);
+          if (partialState.screen === true) {
+            state.activeScreenUserId = socketId;
+          } else if (partialState.screen === false && state.activeScreenUserId === socketId) {
+            state.activeScreenUserId = null;
+          }
+          renderParticipants();
+        }
+      });
+
+      // Nhận tin nhắn Chat
+      state.socket.on('chat-message', ({ senderId, senderName, text, time }) => {
+        const isMe = senderId === state.socket.id;
+        appendChatBubble(isMe ? 'Bạn' : senderName, text, time, isMe);
+        if (!isMe && state.activeSideTab !== 'chat') {
+          document.getElementById('unreadBadge').classList.remove('hidden');
+        }
+      });
+
+      // Nhận hiệu ứng cảm xúc
+      state.socket.on('receive-reaction', ({ emoji }) => {
+        spawnFloatingReaction(emoji);
+      });
+
+      // Khi có người rời phòng
+      state.socket.on('user-left', (socketId) => {
+        const leftUser = state.participants[socketId];
+        if (leftUser) showToast(`${leftUser.name} đã rời khỏi phòng`);
+        if (state.peers[socketId]) {
+          state.peers[socketId].close();
+          delete state.peers[socketId];
+        }
+        delete state.remoteStreams[socketId];
+        delete state.participants[socketId];
+        if (state.activeScreenUserId === socketId) {
+          state.activeScreenUserId = null;
+        }
+        renderParticipants();
+      });
+    }
+
+    // TẠO KẾT NỐI PEER-TO-PEER WEBRTC
+    async function createPeerConnection(peerId, isInitiator) {
+      if (state.peers[peerId]) return state.peers[peerId];
+
+      const pc = new RTCPeerConnection(RTC_CONFIG);
+      state.peers[peerId] = pc;
+
+      // Đính kèm track âm thanh & hình ảnh hiện tại của mình
+      const activeVideoTrack = state.isSharingScreen && state.screenStream
+        ? state.screenStream.getVideoTracks()[0]
+        : state.localCamStream?.getVideoTracks()[0];
+
+      const activeAudioTrack = state.localCamStream?.getAudioTracks()[0];
+
+      if (activeAudioTrack) pc.addTrack(activeAudioTrack, state.localCamStream);
+      if (activeVideoTrack) {
+        const sourceStream = state.isSharingScreen ? state.screenStream : state.localCamStream;
+        pc.addTrack(activeVideoTrack, sourceStream);
+      }
+
+      // Gửi ICE Candidate cho đối phương qua Signaling Server
+      pc.onicecandidate = (event) => {
+        if (event.candidate) {
+          state.socket.emit('webrtc-ice-candidate', {
+            targetId: peerId,
+            candidate: event.candidate
+          });
+        }
+      };
+
+      // Nhận luồng Video/Audio từ đối phương
+      pc.ontrack = (event) => {
+        state.remoteStreams[peerId] = event.streams[0];
+        renderParticipants();
+      };
+
+      if (isInitiator) {
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        state.socket.emit('webrtc-offer', {
+          targetId: peerId,
+          sdp: pc.localDescription
+        });
+      }
+
+      return pc;
+    }
+
+    // CHIA SẺ MÀN HÌNH THỜI GIAN THỰC (HOT-SWAP TRACK CHO TẤT CẢ PEERS)
+    async function toggleScreenShare() {
+      if (state.isSharingScreen) {
+        stopScreenShare();
+        return;
+      }
+      try {
+        const screenStream = await navigator.mediaDevices.getDisplayMedia({
+          video: { cursor: 'always' },
+          audio: false
+        });
+        state.screenStream = screenStream;
+        state.isSharingScreen = true;
+        state.activeScreenUserId = state.socket.id;
+        state.participants[state.socket.id].screen = true;
+
+        const screenTrack = screenStream.getVideoTracks()[0];
+        replaceOutgoingVideoTrack(screenTrack);
+
+        screenTrack.onended = () => stopScreenShare();
+
+        state.socket.emit('update-state', { screen: true });
+        updateControlButtons();
+        renderParticipants();
+        showToast('Đang chia sẻ màn hình của bạn tới mọi người');
+      } catch (err) {
+        console.log('Hủy chia sẻ màn hình');
+      }
+    }
+
+    function stopScreenShare() {
+      if (!state.isSharingScreen) return;
+      if (state.screenStream) {
+        state.screenStream.getTracks().forEach(t => t.stop());
+        state.screenStream = null;
+      }
+      state.isSharingScreen = false;
+      if (state.activeScreenUserId === state.socket.id) {
+        state.activeScreenUserId = null;
+      }
+      state.participants[state.socket.id].screen = false;
+
+      // Trả luồng video gửi đi về lại Camera
+      const camTrack = state.localCamStream?.getVideoTracks()[0] || null;
+      replaceOutgoingVideoTrack(camTrack);
+
+      state.socket.emit('update-state', { screen: false });
+      updateControlButtons();
+      renderParticipants();
+    }
+
+    function replaceOutgoingVideoTrack(newTrack) {
+      Object.values(state.peers).forEach(pc => {
+        const sender = pc.getSenders().find(s => s.track && s.track.kind === 'video');
+        if (sender && newTrack) {
+          sender.replaceTrack(newTrack);
+        }
+      });
+    }
+
+    // BẬT / TẮT MIC & CAMERA
+    function toggleMic() {
+      if (!state.localCamStream) return;
+      state.micOn = !state.micOn;
+      state.localCamStream.getAudioTracks().forEach(t => t.enabled = state.micOn);
+      state.participants[state.socket.id].audio = state.micOn;
+      state.socket.emit('update-state', { audio: state.micOn });
+      updateControlButtons();
+      renderParticipants();
+    }
+
+    function toggleCam() {
+      if (!state.localCamStream) return;
+      state.camOn = !state.camOn;
+      state.localCamStream.getVideoTracks().forEach(t => t.enabled = state.camOn);
+      state.participants[state.socket.id].video = state.camOn;
+      state.socket.emit('update-state', { video: state.camOn });
+      updateControlButtons();
+      renderParticipants();
+    }
+
+    function toggleHand() {
+      state.handRaised = !state.handRaised;
+      state.participants[state.socket.id].hand = state.handRaised;
+      state.socket.emit('update-state', { hand: state.handRaised });
+      updateControlButtons();
+      renderParticipants();
+    }
+
+    function updateControlButtons() {
+      const micBtn = document.getElementById('micBtn');
+      const camBtn = document.getElementById('camBtn');
+      const screenBtn = document.getElementById('screenBtn');
+      const handBtn = document.getElementById('handBtn');
+
+      micBtn.className = `w-12 h-12 rounded-full flex items-center justify-center transition ${state.micOn ? 'bg-gray-800 hover:bg-gray-700' : 'bg-red-600 hover:bg-red-500'}`;
+      micBtn.innerHTML = `<i data-lucide="${state.micOn ? 'mic' : 'mic-off'}" class="w-5 h-5 text-white"></i>`;
+
+      camBtn.className = `w-12 h-12 rounded-full flex items-center justify-center transition ${state.camOn ? 'bg-gray-800 hover:bg-gray-700' : 'bg-red-600 hover:bg-red-500'}`;
+      camBtn.innerHTML = `<i data-lucide="${state.camOn ? 'video' : 'video-off'}" class="w-5 h-5 text-white"></i>`;
+
+      screenBtn.className = `h-12 px-4 rounded-full flex items-center gap-2 transition text-sm font-medium ${state.isSharingScreen ? 'bg-blue-600 text-white' : 'bg-gray-800 hover:bg-gray-700 text-gray-200'}`;
+      handBtn.className = `w-12 h-12 rounded-full flex items-center justify-center transition ${state.handRaised ? 'bg-amber-500/20 border border-amber-500 text-amber-400' : 'bg-gray-800 hover:bg-gray-700 text-gray-200'}`;
+      lucide.createIcons();
+    }
+
+    // HIỂN THỊ LƯỚI VIDEO & SÂN KHẤU CHIA SẺ MÀN HÌNH
+    function renderParticipants() {
+      const list = Object.values(state.participants);
+      document.getElementById('participantCountBadge').textContent = `${list.length} người`;
+
+      const stageContainer = document.getElementById('stageContainer');
+      const stageVideo = document.getElementById('stageVideo');
+      const grid = document.getElementById('videoGrid');
+
+      // Xử lý khu vực trình chiếu màn hình lớn
+      if (state.activeScreenUserId && state.participants[state.activeScreenUserId]) {
+        const presenter = state.participants[state.activeScreenUserId];
+        stageContainer.classList.remove('hidden');
+        document.getElementById('stageLabel').textContent = `${presenter.name} đang chia sẻ màn hình`;
+
+        if (presenter.isLocal) {
+          stageVideo.srcObject = state.screenStream;
+          document.getElementById('stopShareOverlayBtn').classList.remove('hidden');
+        } else {
+          stageVideo.srcObject = state.remoteStreams[presenter.id] || null;
+          document.getElementById('stopShareOverlayBtn').classList.add('hidden');
+        }
+
+        grid.className = 'w-64 lg:w-72 flex flex-col gap-3 overflow-y-auto shrink-0';
+      } else {
+        stageContainer.classList.add('hidden');
+        stageVideo.srcObject = null;
+        const count = list.length;
+        let cols = 'grid-cols-1';
+        if (count === 2) cols = 'grid-cols-1 md:grid-cols-2';
+        else if (count <= 4) cols = 'grid-cols-2';
+        else cols = 'grid-cols-2 lg:grid-cols-3';
+        grid.className = `flex-1 grid ${cols} gap-3 auto-rows-fr overflow-y-auto`;
+      }
+
+      grid.innerHTML = '';
+
+      list.forEach(user => {
+        const card = document.createElement('div');
+        card.id = `card-${user.id}`;
+        card.className = 'relative bg-[#1b1e24] rounded-2xl border border-gray-800 overflow-hidden flex items-center justify-center min-h-[160px] transition-all';
+
+        const stream = user.isLocal ? state.localCamStream : state.remoteStreams[user.id];
+        const showVideo = stream && (user.video || user.screen);
+
+        if (showVideo) {
+          const vid = document.createElement('video');
+          vid.autoplay = true;
+          vid.playsInline = true;
+          vid.muted = user.isLocal; // Tắt tiếng chính mình để chống vọng âm
+          vid.srcObject = stream;
+          vid.className = `w-full h-full object-cover ${user.isLocal && !user.screen ? 'mirror' : ''}`;
+          card.appendChild(vid);
+        } else {
+          const initial = user.name.charAt(0).toUpperCase();
+          card.innerHTML += `
+            <div class="w-16 h-16 rounded-full bg-gradient-to-tr from-indigo-600 to-blue-500 flex items-center justify-center text-2xl font-bold text-white shadow-md">
+              ${initial}
+            </div>
+          `;
+        }
+
+        // Nhãn tên & biểu tượng Mic/Giơ tay
+        const badge = document.createElement('div');
+        badge.className = 'absolute bottom-3 left-3 right-3 flex items-center justify-between pointer-events-none';
+        badge.innerHTML = `
+          <div class="bg-gray-900/80 backdrop-blur-md px-2.5 py-1 rounded-lg text-xs font-medium text-white flex items-center gap-1.5 border border-gray-700/50">
+            ${!user.audio ? '<i data-lucide="mic-off" class="w-3.5 h-3.5 text-red-400"></i>' : ''}
+            <span class="truncate max-w-[140px]">${user.name}</span>
+          </div>
+          ${user.hand ? '<div class="bg-amber-500 text-gray-950 p-1.5 rounded-lg shadow-lg"><i data-lucide="hand" class="w-4 h-4"></i></div>' : ''}
+        `;
+        card.appendChild(badge);
+        grid.appendChild(card);
+      });
+
+      renderPeopleList();
+      lucide.createIcons();
+    }
+
+    // Nhận diện giọng nói cục bộ để làm sáng khung hình
+    function setupLocalAudioAnalyzer() {
+      if (!state.localCamStream || !state.localCamStream.getAudioTracks().length) return;
+      try {
+        const audioCtx = new AudioContext();
+        const source = audioCtx.createMediaStreamSource(state.localCamStream);
+        const analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 256;
+        source.connect(analyser);
+        const dataArray = new Uint8Array(analyser.frequencyBinCount);
+
+        setInterval(() => {
+          const myCard = document.getElementById(`card-${state.socket?.id}`);
+          if (!myCard) return;
+          if (!state.micOn) {
+            myCard.classList.remove('speaking-ring');
+            return;
+          }
+          analyser.getByteFrequencyData(dataArray);
+          const avg = dataArray.reduce((a, b) => a + b, 0) / dataArray.length;
+          if (avg > 18) myCard.classList.add('speaking-ring');
+          else myCard.classList.remove('speaking-ring');
+        }, 150);
+      } catch (e) {}
+    }
+
+    // CHAT & THÀNH VIÊN & CẢM XÚC
+    function openSideTab(tab) {
+      const panel = document.getElementById('sidePanel');
+      if (state.activeSideTab === tab && !panel.classList.contains('hidden')) {
+        panel.classList.add('hidden');
+        state.activeSideTab = null;
+        return;
+      }
+      panel.classList.remove('hidden');
+      switchSideTab(tab);
+    }
+
+    function toggleSidePanel() {
+      document.getElementById('sidePanel').classList.add('hidden');
+      state.activeSideTab = null;
+    }
+
+    function switchSideTab(tab) {
+      state.activeSideTab = tab;
+      document.getElementById('chatTabContent').classList.toggle('hidden', tab !== 'chat');
+      document.getElementById('peopleTabContent').classList.toggle('hidden', tab !== 'people');
+      document.getElementById('peopleTabContent').classList.toggle('flex', tab === 'people');
+
+      document.getElementById('tabChat').className = `px-3 py-1 rounded-md text-xs font-medium transition ${tab === 'chat' ? 'bg-gray-800 text-white' : 'text-gray-400 hover:text-white'}`;
+      document.getElementById('tabPeople').className = `px-3 py-1 rounded-md text-xs font-medium transition ${tab === 'people' ? 'bg-gray-800 text-white' : 'text-gray-400 hover:text-white'}`;
+
+      if (tab === 'chat') document.getElementById('unreadBadge').classList.add('hidden');
+    }
+
+    function sendChatMessage(e) {
+      e.preventDefault();
+      const input = document.getElementById('chatInput');
+      const text = input.value.trim();
+      if (!text || !state.socket) return;
+
+      const time = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+      state.socket.emit('chat-message', { senderName: state.myName, text, time });
+      input.value = '';
+    }
+
+    function appendChatBubble(sender, text, time, isMe) {
+      const container = document.getElementById('chatMessages');
+      const div = document.createElement('div');
+      div.className = `flex flex-col ${isMe ? 'items-end' : 'items-start'}`;
+      div.innerHTML = `
+        <span class="text-[11px] text-gray-400 mb-1 px-1">${sender} • ${time}</span>
+        <div class="px-3.5 py-2 rounded-2xl max-w-[85%] break-words ${isMe ? 'bg-blue-600 text-white rounded-br-sm' : 'bg-gray-800 text-gray-100 rounded-bl-sm'}">
+          ${text.replace(/</g, '&lt;')}
+        </div>
+      `;
+      container.appendChild(div);
+      container.scrollTop = container.scrollHeight;
+    }
+
+    function renderPeopleList() {
+      const container = document.getElementById('peopleTabContent');
+      container.innerHTML = '';
+      Object.values(state.participants).forEach(u => {
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between p-2.5 rounded-xl bg-gray-800/40 border border-gray-800';
+        row.innerHTML = `
+          <div class="flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center text-xs font-bold">${u.name.charAt(0).toUpperCase()}</div>
+            <span class="text-sm font-medium text-gray-200">${u.name}</span>
+          </div>
+          <div class="flex items-center gap-2 text-gray-400">
+            <i data-lucide="${u.audio ? 'mic' : 'mic-off'}" class="w-4 h-4 ${u.audio ? 'text-gray-300' : 'text-red-400'}"></i>
+            <i data-lucide="${u.video ? 'video' : 'video-off'}" class="w-4 h-4 ${u.video ? 'text-gray-300' : 'text-red-400'}"></i>
+          </div>
+        `;
+        container.appendChild(row);
+      });
+      lucide.createIcons();
+    }
+
+    function toggleReactionMenu() {
+      document.getElementById('reactionMenu').classList.toggle('hidden');
+    }
+
+    function emitReaction(emoji) {
+      document.getElementById('reactionMenu').classList.add('hidden');
+      if (state.socket) state.socket.emit('send-reaction', emoji);
+    }
+
+    function spawnFloatingReaction(emoji) {
+      const layer = document.getElementById('reactionLayer');
+      const span = document.createElement('span');
+      span.textContent = emoji;
+      span.className = 'reaction-float absolute bottom-6 text-3xl';
+      span.style.left = `${15 + Math.random() * 70}%`;
+      layer.appendChild(span);
+      setTimeout(() => span.remove(), 2700);
+    }
+
+    function startMeetingTimer() {
+      state.timerInterval = setInterval(() => {
+        state.secondsElapsed++;
+        const mins = String(Math.floor(state.secondsElapsed / 60)).padStart(2, '0');
+        const secs = String(state.secondsElapsed % 60).padStart(2, '0');
+        document.getElementById('meetingTimer').textContent = `${mins}:${secs}`;
+      }, 1000);
+    }
+
+    function leaveMeeting() {
+      if (state.socket) state.socket.disconnect();
+      if (state.localCamStream) state.localCamStream.getTracks().forEach(t => t.stop());
+      if (state.screenStream) state.screenStream.getTracks().forEach(t => t.stop());
+      window.location.href = window.location.pathname;
+    }
+  </script>
+</body>
+</html>
