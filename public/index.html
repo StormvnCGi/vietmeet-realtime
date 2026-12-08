@@ -353,7 +353,13 @@
       }
 
       try {
-        const aStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const aStream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true
+          }
+        });
         state.audioTrack = aStream.getAudioTracks()[0];
         state.micOn = true;
       } catch (err) {
@@ -385,9 +391,15 @@
     async function toggleLobbyMic() {
       if (!state.audioTrack) {
         try {
-          const aStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-          state.audioTrack = aStream.getAudioTracks()[0];
-          state.micOn = true;
+        const aStream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true
+          }
+        });
+        state.audioTrack = aStream.getAudioTracks()[0];
+        state.micOn = true;
         } catch (e) {
           showToast('Lỗi Micro (' + e.name + '): Hãy cấp quyền Micro cho trình duyệt.');
           return;
@@ -745,9 +757,15 @@
     async function toggleMic() {
       if (!state.audioTrack) {
         try {
-          const aStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-          state.audioTrack = aStream.getAudioTracks()[0];
-          state.micOn = true;
+        const aStream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true
+          }
+        });
+        state.audioTrack = aStream.getAudioTracks()[0];
+        state.micOn = true;
           for (const [peerId, pc] of Object.entries(state.peers)) {
             const aSender = pc.addTrack(state.audioTrack, new MediaStream([state.audioTrack]));
             state.audioSenders[peerId] = aSender;
