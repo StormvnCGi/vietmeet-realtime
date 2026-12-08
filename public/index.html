@@ -26,7 +26,7 @@
       animation: floatUp 2.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
     }
     .speaking-ring {
-      box-shadow: 0 0 0 2.5px #3b82f6, 0 0 18px rgba(59, 130, 246, 0.45);
+      box-shadow: 0 0 0 3px #10b981, 0 0 20px rgba(16, 185, 129, 0.55);
     }
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
@@ -84,7 +84,7 @@
         </div>
       </div>
 
-      <button onclick="joinMeeting()" class="w-full py-3 sm:py-3.5 bg-blue-600 hover:bg-blue-500 active:scale-[0.99] text-white font-semibold rounded-xl shadow-lg shadow-blue-600/25 transition flex items-center justify-center gap-2 mt-1">
+      <button id="joinBtn" onclick="joinMeeting()" class="w-full py-3 sm:py-3.5 bg-blue-600 hover:bg-blue-500 active:scale-[0.99] text-white font-semibold rounded-xl shadow-lg shadow-blue-600/25 transition flex items-center justify-center gap-2 mt-1">
         <span>Tham gia ngay</span>
         <i data-lucide="arrow-right" class="w-4 h-4"></i>
       </button>
@@ -434,7 +434,7 @@
       lucide.createIcons();
     }
 
-    function joinMeeting() {
+    async function joinMeeting() {
       const name = document.getElementById('userNameInput').value.trim() || 'Thành viên';
       const room = document.getElementById('roomCodeInput').value.trim() || randStr(8);
 
@@ -443,11 +443,23 @@
       localStorage.setItem('vietmeet_name', name);
       window.history.replaceState({}, '', `?room=${encodeURIComponent(room)}`);
 
-      // Mở khóa âm thanh trên trình duyệt di động ngay trong thao tác chạm của người dùng
+      // Mở khóa âm thanh trên trình duyệt di động ngay trong thao tác chạm
       try {
         const unlockCtx = new (window.AudioContext || window.webkitAudioContext)();
         if (unlockCtx.state === 'suspended') unlockCtx.resume();
       } catch (e) {}
+
+      // Làm mới luồng Micro ngay khoảnh khắc vào phòng để đảm bảo track luôn sống trên cả điện thoại lẫn PC
+      if (state.micOn) {
+        try {
+          if (state.audioTrack) state.audioTrack.stop();
+          const freshAudio = await navigator.mediaDevices.getUserMedia({ audio: AUDIO_CONSTRAINTS });
+          state.audioTrack = freshAudio.getAudioTracks()[0];
+        } catch (err) {
+          state.micOn = false;
+          state.audioTrack = null;
+        }
+      }
 
       document.getElementById('lobbyScreen').classList.add('hidden');
       document.getElementById('meetingScreen').classList.remove('hidden');
@@ -606,7 +618,6 @@
       const mediaStream = new MediaStream();
       if (isInitiator) {
         if (state.audioTrack && state.micOn) {
-          // Đính kèm track thật trực tiếp để bên nhận nghe thấy ngay khi vừa vào phòng
           const aSender = pc.addTrack(state.audioTrack, mediaStream);
           state.audioSenders[peerId] = aSender;
         } else {
@@ -655,7 +666,6 @@
 
       pc.ontrack = (event) => {
         if (event.track.kind === 'audio') {
-          // Tách riêng luồng Audio thuần túy không gộp chung với Video để tránh trình duyệt di động chặn autoplay
           const audioOnlyStream = new MediaStream([event.track]);
           let audioEl = document.getElementById(`audio-${peerId}`);
           if (!audioEl) {
@@ -974,9 +984,9 @@
           }
           analyser.getByteFrequencyData(dataArray);
           const avg = dataArray.reduce((a, b) => a + b, 0) / dataArray.length;
-          if (avg > 18) myCard.classList.add('speaking-ring');
+          if (avg > 12) myCard.classList.add('speaking-ring');
           else myCard.classList.remove('speaking-ring');
-        }, 150);
+        }, 120);
       } catch (e) {}
     }
 
