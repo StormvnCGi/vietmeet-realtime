@@ -53,6 +53,9 @@
           <button id="lobbyCamBtn" onclick="toggleLobbyCam()" class="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition">
             <i data-lucide="video" class="w-5 h-5 text-white"></i>
           </button>
+          <button onclick="openSettingsModal()" class="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition" title="Chọn Micro & Camera">
+            <i data-lucide="settings" class="w-5 h-5 text-blue-400"></i>
+          </button>
         </div>
       </div>
     </div>
@@ -168,7 +171,7 @@
         <span id="connStatusText">Đang kết nối máy chủ...</span>
       </div>
 
-      <div class="flex items-center justify-center gap-1.5 sm:gap-3 w-full lg:w-auto">
+      <div class="flex items-center justify-center gap-1.5 sm:gap-2.5 w-full lg:w-auto">
         <button id="micBtn" onclick="toggleMic()" class="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition shrink-0" title="Bật/Tắt Micro">
           <i data-lucide="mic" class="w-4 h-4 sm:w-5 sm:h-5 text-white"></i>
         </button>
@@ -204,6 +207,11 @@
           <span id="unreadBadge" class="hidden absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-blue-500"></span>
         </button>
 
+        <!-- NÚT CÀI ĐẶT THIẾT BỊ (CHỌN MICRO WINDOWS) -->
+        <button onclick="openSettingsModal()" class="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition shrink-0" title="Cài đặt Micro & Loa">
+          <i data-lucide="settings" class="w-4 h-4 sm:w-5 sm:h-5 text-blue-400"></i>
+        </button>
+
         <button onclick="leaveMeeting()" class="w-10 h-10 sm:w-auto sm:h-12 sm:px-5 rounded-full bg-red-600 hover:bg-red-500 text-white font-semibold flex items-center justify-center gap-2 transition shadow-lg shadow-red-600/20 shrink-0" title="Rời phòng">
           <i data-lucide="phone-off" class="w-4 h-4 sm:w-5 sm:h-5"></i>
           <span class="hidden sm:inline">Rời phòng</span>
@@ -216,6 +224,59 @@
         </button>
       </div>
     </footer>
+  </div>
+
+  <!-- MODAL CÀI ĐẶT MICRO & CAMERA -->
+  <div id="settingsModal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-[#181b20] border border-gray-700 rounded-2xl w-full max-w-md p-5 sm:p-6 shadow-2xl flex flex-col gap-4">
+      <div class="flex items-center justify-between border-b border-gray-800 pb-3">
+        <div class="flex items-center gap-2 font-semibold text-white">
+          <i data-lucide="sliders" class="w-5 h-5 text-blue-400"></i>
+          <span>Cài đặt Âm thanh & Hình ảnh</span>
+        </div>
+        <button onclick="closeSettingsModal()" class="p-1.5 hover:bg-gray-800 rounded-lg text-gray-400">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div>
+        <div class="flex items-center justify-between mb-1.5">
+          <label class="text-xs font-medium text-gray-300 uppercase tracking-wider">Chọn Micro thu âm (Windows / Điện thoại)</label>
+          <button onclick="refreshMediaDevices()" class="text-xs text-blue-400 hover:underline flex items-center gap-1">
+            <i data-lucide="refresh-cw" class="w-3 h-3"></i> Làm mới
+          </button>
+        </div>
+        <select id="micSelect" onchange="changeMicrophone(this.value)" class="w-full bg-[#111317] border border-gray-700 focus:border-blue-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none">
+          <option value="">Đang quét danh sách Micro...</option>
+        </select>
+
+        <!-- Thanh đo tín hiệu Micro trực tiếp -->
+        <div class="mt-3 bg-[#111317] p-3 rounded-xl border border-gray-800">
+          <div class="flex items-center justify-between text-xs text-gray-400 mb-1.5">
+            <span>Mức tín hiệu đầu vào (Nói thử để kiểm tra):</span>
+            <span id="micLevelPercent" class="font-mono text-emerald-400">0%</span>
+          </div>
+          <div class="w-full h-2.5 bg-gray-800 rounded-full overflow-hidden">
+            <div id="micLevelBar" class="h-full bg-gradient-to-r from-emerald-500 to-blue-500 transition-all duration-75" style="width: 0%"></div>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-xs font-medium text-gray-300 uppercase tracking-wider mb-1.5">Chọn Camera</label>
+        <select id="camSelect" onchange="changeCamera(this.value)" class="w-full bg-[#111317] border border-gray-700 focus:border-blue-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none">
+          <option value="">Đang quét danh sách Camera...</option>
+        </select>
+      </div>
+
+      <div id="debugAudioStatus" class="text-[11px] font-mono bg-gray-900/90 border border-gray-800 p-2.5 rounded-xl text-gray-400">
+        Trạng thái luồng gửi: Chưa vào phòng
+      </div>
+
+      <button onclick="closeSettingsModal()" class="w-full py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-semibold rounded-xl transition">
+        Xong
+      </button>
+    </div>
   </div>
 
   <!-- Modal xem ảnh phóng to -->
@@ -241,33 +302,37 @@
         { urls: 'stun:stun.relay.metered.ca:80' },
         {
           urls: 'turn:global.relay.metered.ca:80',
-          username: '00f5f5515e9bdaa60edc5201',
-          credential: 'FUjQXFYfQu9pzvEM'
+          username: TURN_USER,
+          credential: TURN_PASS
         },
         {
           urls: 'turn:global.relay.metered.ca:80?transport=tcp',
-          username: '00f5f5515e9bdaa60edc5201',
-          credential: 'FUjQXFYfQu9pzvEM'
+          username: TURN_USER,
+          credential: TURN_PASS
         },
         {
           urls: 'turn:global.relay.metered.ca:443',
-          username: '00f5f5515e9bdaa60edc5201',
-          credential: 'FUjQXFYfQu9pzvEM'
+          username: TURN_USER,
+          credential: TURN_PASS
         },
         {
           urls: 'turns:global.relay.metered.ca:443?transport=tcp',
-          username: '00f5f5515e9bdaa60edc5201',
-          credential: 'FUjQXFYfQu9pzvEM'
+          username: TURN_USER,
+          credential: TURN_PASS
         }
       ],
       iceCandidatePoolSize: 10
     };
 
-    const AUDIO_CONSTRAINTS = {
-      echoCancellation: true,
-      noiseSuppression: true,
-      autoGainControl: false
-    };
+    function getAudioConstraints(deviceId = '') {
+      const base = {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: false
+      };
+      if (deviceId) base.deviceId = { exact: deviceId };
+      return base;
+    }
 
     function createDummyVideoTrack() {
       const canvas = document.createElement('canvas');
@@ -286,6 +351,8 @@
       myName: '',
       micOn: false,
       camOn: false,
+      selectedMicId: localStorage.getItem('vietmeet_mic_id') || '',
+      selectedCamId: localStorage.getItem('vietmeet_cam_id') || '',
       isSharingScreen: false,
       handRaised: false,
       audioTrack: null,
@@ -317,6 +384,7 @@
 
       state.dummyVideoTrack = createDummyVideoTrack();
       await initLocalDevices();
+      await refreshMediaDevices();
     });
 
     function randStr(len) {
@@ -342,6 +410,147 @@
       showToast('Đã sao chép link mời! Nên mở bằng Chrome/Safari.');
     }
 
+    // QUÉT DANH SÁCH MICRO & CAMERA CÓ SẴN TRÊN WINDOWS / ĐIỆN THOẠI
+    async function refreshMediaDevices() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const micSelect = document.getElementById('micSelect');
+        const camSelect = document.getElementById('camSelect');
+
+        const mics = devices.filter(d => d.kind === 'audioinput');
+        const cams = devices.filter(d => d.kind === 'videoinput');
+
+        micSelect.innerHTML = '';
+        if (mics.length === 0) {
+          micSelect.innerHTML = '<option value="">Không tìm thấy Micro nào</option>';
+        } else {
+          mics.forEach((m, idx) => {
+            const opt = document.createElement('option');
+            opt.value = m.deviceId;
+            opt.textContent = m.label || `Micro ${idx + 1} (${m.deviceId.slice(0, 5)}...)`;
+            if (state.audioTrack && state.audioTrack.getSettings().deviceId === m.deviceId) {
+              opt.selected = true;
+            } else if (state.selectedMicId === m.deviceId) {
+              opt.selected = true;
+            }
+            micSelect.appendChild(opt);
+          });
+        }
+
+        camSelect.innerHTML = '';
+        if (cams.length === 0) {
+          camSelect.innerHTML = '<option value="">Không tìm thấy Camera nào</option>';
+        } else {
+          cams.forEach((c, idx) => {
+            const opt = document.createElement('option');
+            opt.value = c.deviceId;
+            opt.textContent = c.label || `Camera ${idx + 1}`;
+            if (state.videoTrack && state.videoTrack.getSettings().deviceId === c.deviceId) {
+              opt.selected = true;
+            } else if (state.selectedCamId === c.deviceId) {
+              opt.selected = true;
+            }
+            camSelect.appendChild(opt);
+          });
+        }
+      } catch (e) {}
+    }
+
+    function openSettingsModal() {
+      document.getElementById('settingsModal').classList.remove('hidden');
+      refreshMediaDevices();
+      updateDebugStatus();
+      if (state.audioTrack) setupLocalAudioAnalyzer();
+    }
+
+    function closeSettingsModal() {
+      document.getElementById('settingsModal').classList.add('hidden');
+    }
+
+    function updateDebugStatus() {
+      const el = document.getElementById('debugAudioStatus');
+      if (!el) return;
+      const peerCount = Object.keys(state.peers).length;
+      const trackLabel = state.audioTrack ? `${state.audioTrack.label} (${state.audioTrack.readyState})` : 'Chưa có track';
+      el.textContent = `Mic: ${trackLabel} | Số kết nối P2P: ${peerCount}`;
+    }
+
+    // ĐỔI MICRO NGAY LẬP TỨC VÀ ĐẨY SANG TẤT CẢ NGƯỜI TRONG PHÒNG
+    async function changeMicrophone(deviceId) {
+      state.selectedMicId = deviceId;
+      localStorage.setItem('vietmeet_mic_id', deviceId);
+      try {
+        if (state.audioTrack) {
+          state.audioTrack.stop();
+        }
+        const aStream = await navigator.mediaDevices.getUserMedia({ audio: getAudioConstraints(deviceId) });
+        state.audioTrack = aStream.getAudioTracks()[0];
+        state.micOn = true;
+
+        for (const [peerId, pc] of Object.entries(state.peers)) {
+          let sender = state.audioSenders[peerId];
+          if (!sender) {
+            const trans = pc.getTransceivers().find(t => t.receiver?.track?.kind === 'audio' || t.sender?.track?.kind === 'audio');
+            if (trans) {
+              trans.direction = 'sendrecv';
+              sender = trans.sender;
+              state.audioSenders[peerId] = sender;
+            }
+          }
+          if (sender) {
+            await sender.replaceTrack(state.audioTrack);
+          }
+        }
+
+        if (state.socket && state.participants[state.socket.id]) {
+          state.participants[state.socket.id].audio = true;
+          state.socket.emit('update-state', { audio: true });
+          updateControlButtons();
+          renderParticipants();
+        } else {
+          updateLobbyButtons();
+        }
+
+        setupLocalAudioAnalyzer();
+        updateDebugStatus();
+        showToast(`Đã chuyển sang: ${state.audioTrack.label}`);
+      } catch (e) {
+        showToast('Không mở được Micro này (' + e.name + '). Hãy thử chọn Micro khác!');
+      }
+    }
+
+    async function changeCamera(deviceId) {
+      state.selectedCamId = deviceId;
+      localStorage.setItem('vietmeet_cam_id', deviceId);
+      try {
+        if (state.videoTrack) state.videoTrack.stop();
+        const vStream = await navigator.mediaDevices.getUserMedia({ video: deviceId ? { deviceId: { exact: deviceId } } : true });
+        state.videoTrack = vStream.getVideoTracks()[0];
+        state.camOn = true;
+        state.localPreviewStream = new MediaStream([state.videoTrack]);
+
+        const lobbyVideo = document.getElementById('lobbyVideo');
+        lobbyVideo.srcObject = state.localPreviewStream;
+        lobbyVideo.classList.remove('hidden');
+        document.getElementById('lobbyAvatar').classList.add('hidden');
+
+        if (!state.isSharingScreen && Object.keys(state.peers).length > 0) {
+          await syncVideoTrackToAllPeers(state.videoTrack);
+        }
+        if (state.socket && state.participants[state.socket.id]) {
+          state.participants[state.socket.id].video = true;
+          state.socket.emit('update-state', { video: true });
+          updateControlButtons();
+          renderParticipants();
+        } else {
+          updateLobbyButtons();
+        }
+      } catch (e) {
+        showToast('Không mở được Camera này (' + e.name + ').');
+      }
+    }
+
     async function initLocalDevices() {
       const statusText = document.getElementById('lobbyStatusText');
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -351,15 +560,23 @@
       }
 
       try {
-        const aStream = await navigator.mediaDevices.getUserMedia({ audio: AUDIO_CONSTRAINTS });
+        const aStream = await navigator.mediaDevices.getUserMedia({ audio: getAudioConstraints(state.selectedMicId) });
         state.audioTrack = aStream.getAudioTracks()[0];
         state.micOn = true;
+        setupLocalAudioAnalyzer();
       } catch (err) {
-        state.micOn = false;
+        try {
+          const fallbackStream = await navigator.mediaDevices.getUserMedia({ audio: getAudioConstraints() });
+          state.audioTrack = fallbackStream.getAudioTracks()[0];
+          state.micOn = true;
+          setupLocalAudioAnalyzer();
+        } catch (e2) {
+          state.micOn = false;
+        }
       }
 
       try {
-        const vStream = await navigator.mediaDevices.getUserMedia({ video: true });
+        const vStream = await navigator.mediaDevices.getUserMedia({ video: state.selectedCamId ? { deviceId: { exact: state.selectedCamId } } : true });
         state.videoTrack = vStream.getVideoTracks()[0];
         state.camOn = true;
         state.localPreviewStream = new MediaStream([state.videoTrack]);
@@ -372,9 +589,9 @@
       }
 
       if (state.micOn && !state.camOn) {
-        statusText.textContent = 'Micro đã bật • Không tìm thấy Camera';
+        statusText.textContent = `Micro sẵn sàng: ${state.audioTrack?.label || 'Mặc định'}`;
       } else if (!state.micOn && !state.camOn) {
-        statusText.textContent = 'Chưa bật được Mic/Cam (Kiểm tra quyền trình duyệt)';
+        statusText.textContent = 'Chưa bật được Mic/Cam (Bấm bánh răng bên dưới để chọn thiết bị)';
       }
 
       updateLobbyButtons();
@@ -383,11 +600,12 @@
     async function toggleLobbyMic() {
       if (!state.micOn) {
         try {
-          const aStream = await navigator.mediaDevices.getUserMedia({ audio: AUDIO_CONSTRAINTS });
+          const aStream = await navigator.mediaDevices.getUserMedia({ audio: getAudioConstraints(state.selectedMicId) });
           state.audioTrack = aStream.getAudioTracks()[0];
           state.micOn = true;
+          setupLocalAudioAnalyzer();
         } catch (e) {
-          showToast('Lỗi Micro (' + e.name + '): Hãy cấp quyền Micro cho trình duyệt.');
+          showToast('Lỗi Micro (' + e.name + '): Bấm bánh răng Cài đặt để chọn Micro khác.');
           return;
         }
       } else {
@@ -403,7 +621,7 @@
     async function toggleLobbyCam() {
       if (!state.videoTrack) {
         try {
-          const vStream = await navigator.mediaDevices.getUserMedia({ video: true });
+          const vStream = await navigator.mediaDevices.getUserMedia({ video: state.selectedCamId ? { deviceId: { exact: state.selectedCamId } } : true });
           state.videoTrack = vStream.getVideoTracks()[0];
           state.camOn = true;
           state.localPreviewStream = new MediaStream([state.videoTrack]);
@@ -443,17 +661,15 @@
       localStorage.setItem('vietmeet_name', name);
       window.history.replaceState({}, '', `?room=${encodeURIComponent(room)}`);
 
-      // Mở khóa âm thanh trên trình duyệt di động ngay trong thao tác chạm
       try {
         const unlockCtx = new (window.AudioContext || window.webkitAudioContext)();
         if (unlockCtx.state === 'suspended') unlockCtx.resume();
       } catch (e) {}
 
-      // Làm mới luồng Micro ngay khoảnh khắc vào phòng để đảm bảo track luôn sống trên cả điện thoại lẫn PC
       if (state.micOn) {
         try {
           if (state.audioTrack) state.audioTrack.stop();
-          const freshAudio = await navigator.mediaDevices.getUserMedia({ audio: AUDIO_CONSTRAINTS });
+          const freshAudio = await navigator.mediaDevices.getUserMedia({ audio: getAudioConstraints(state.selectedMicId) });
           state.audioTrack = freshAudio.getAudioTracks()[0];
         } catch (err) {
           state.micOn = false;
@@ -516,6 +732,7 @@
           await sendOffer(peerId, pc);
         }
         renderParticipants();
+        updateDebugStatus();
       });
 
       state.socket.on('user-joined', ({ socketId, userData }) => {
@@ -523,6 +740,7 @@
         showToast(`${userData.name} đã tham gia phòng họp`);
         createPeerConnection(socketId, false);
         renderParticipants();
+        updateDebugStatus();
       });
 
       state.socket.on('webrtc-offer', async ({ senderId, sdp }) => {
@@ -543,9 +761,7 @@
             targetId: senderId,
             sdp: pc.localDescription
           });
-        } catch (err) {
-          console.error('Lỗi webrtc-offer:', err);
-        }
+        } catch (err) {}
       });
 
       state.socket.on('webrtc-answer', async ({ senderId, sdp }) => {
@@ -609,6 +825,7 @@
           state.activeScreenUserId = null;
         }
         renderParticipants();
+        updateDebugStatus();
       });
     }
 
@@ -652,6 +869,10 @@
         if (iceState === 'connected' || iceState === 'completed') {
           document.getElementById('connDot').className = 'w-2 h-2 rounded-full bg-emerald-500';
           document.getElementById('connStatusText').textContent = 'WebRTC P2P Đã thông tuyến';
+          // Đảm bảo luồng Audio đang bật được gắn chặt vào sender ngay khi P2P thông tuyến
+          if (state.audioTrack && state.micOn && state.audioSenders[peerId]) {
+            state.audioSenders[peerId].replaceTrack(state.audioTrack).catch(() => {});
+          }
         } else if (iceState === 'disconnected') {
           document.getElementById('connDot').className = 'w-2 h-2 rounded-full bg-amber-500';
           document.getElementById('connStatusText').textContent = 'Mạng yếu, đang giữ kết nối...';
@@ -787,15 +1008,16 @@
     async function toggleMic() {
       if (!state.micOn) {
         try {
-          const aStream = await navigator.mediaDevices.getUserMedia({ audio: AUDIO_CONSTRAINTS });
+          const aStream = await navigator.mediaDevices.getUserMedia({ audio: getAudioConstraints(state.selectedMicId) });
           state.audioTrack = aStream.getAudioTracks()[0];
           state.micOn = true;
 
           for (const [peerId, pc] of Object.entries(state.peers)) {
             let sender = state.audioSenders[peerId];
             if (!sender) {
-              const trans = pc.getTransceivers().find(t => t.receiver?.track?.kind === 'audio');
+              const trans = pc.getTransceivers().find(t => t.receiver?.track?.kind === 'audio' || t.sender?.track?.kind === 'audio');
               if (trans) {
+                trans.direction = 'sendrecv';
                 sender = trans.sender;
                 state.audioSenders[peerId] = sender;
               }
@@ -806,7 +1028,7 @@
           }
           setupLocalAudioAnalyzer();
         } catch (e) {
-          showToast('Lỗi Micro (' + e.name + '): Hãy cấp quyền Micro cho trình duyệt.');
+          showToast('Lỗi Micro (' + e.name + '): Bấm nút Cài đặt (bánh răng) để chọn Micro khác.');
           return;
         }
       } else {
@@ -824,12 +1046,13 @@
       state.socket.emit('update-state', { audio: state.micOn });
       updateControlButtons();
       renderParticipants();
+      updateDebugStatus();
     }
 
     async function toggleCam() {
       if (!state.videoTrack) {
         try {
-          const vStream = await navigator.mediaDevices.getUserMedia({ video: true });
+          const vStream = await navigator.mediaDevices.getUserMedia({ video: state.selectedCamId ? { deviceId: { exact: state.selectedCamId } } : true });
           state.videoTrack = vStream.getVideoTracks()[0];
           state.camOn = true;
           state.localPreviewStream = new MediaStream([state.videoTrack]);
@@ -974,7 +1197,13 @@
     let localAnalyzerInterval = null;
     function setupLocalAudioAnalyzer() {
       if (localAnalyzerInterval) clearInterval(localAnalyzerInterval);
-      if (!state.audioTrack) return;
+      const levelBar = document.getElementById('micLevelBar');
+      const levelPercent = document.getElementById('micLevelPercent');
+      if (!state.audioTrack) {
+        if (levelBar) levelBar.style.width = '0%';
+        if (levelPercent) levelPercent.textContent = '0%';
+        return;
+      }
       try {
         const audioCtx = new AudioContext();
         const source = audioCtx.createMediaStreamSource(new MediaStream([state.audioTrack]));
@@ -985,16 +1214,24 @@
 
         localAnalyzerInterval = setInterval(() => {
           const myCard = document.getElementById(`card-${state.socket?.id}`);
-          if (!myCard) return;
-          if (!state.micOn) {
-            myCard.classList.remove('speaking-ring');
+          if (!state.micOn || !state.audioTrack) {
+            if (myCard) myCard.classList.remove('speaking-ring');
+            if (levelBar) levelBar.style.width = '0%';
+            if (levelPercent) levelPercent.textContent = '0%';
             return;
           }
           analyser.getByteFrequencyData(dataArray);
           const avg = dataArray.reduce((a, b) => a + b, 0) / dataArray.length;
-          if (avg > 12) myCard.classList.add('speaking-ring');
-          else myCard.classList.remove('speaking-ring');
-        }, 120);
+          const pct = Math.min(100, Math.round((avg / 65) * 100));
+
+          if (levelBar) levelBar.style.width = `${pct}%`;
+          if (levelPercent) levelPercent.textContent = `${pct}%`;
+
+          if (myCard) {
+            if (avg > 10) myCard.classList.add('speaking-ring');
+            else myCard.classList.remove('speaking-ring');
+          }
+        }, 100);
       } catch (e) {}
     }
 
