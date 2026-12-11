@@ -577,6 +577,17 @@
         if (state.analyzerCtx && state.analyzerCtx.state === 'suspended') {
           state.analyzerCtx.resume().catch(() => {});
         }
+        // Phát 1 âm thanh im lặng siêu ngắn ngay trong lúc bấm nút để trình duyệt mở khóa Autoplay vĩnh viễn cho tab này (kể cả khi phải chờ duyệt 30 giây sau)
+        if (!state.audioUnlocked) {
+          const ctx = new (window.AudioContext || window.webkitAudioContext)();
+          const buf = ctx.createBuffer(1, 1, 22050);
+          const src = ctx.createBufferSource();
+          src.buffer = buf;
+          src.connect(ctx.destination);
+          src.start(0);
+          setTimeout(() => ctx.close().catch(() => {}), 200);
+          state.audioUnlocked = true;
+        }
       } catch (e) {}
     }
 
@@ -637,6 +648,7 @@
       analyzerCtx: null,
       analyzerInterval: null,
       devicesReadyPromise: null,
+      audioUnlocked: false,
       joinedOnce: false,
       cardCache: {}
     };
@@ -656,6 +668,16 @@
       state.devicesReadyPromise = initLocalDevices();
       await state.devicesReadyPromise;
       await refreshMediaDevices();
+
+      // Mở khóa âm thanh tự động khi người dùng chạm/bấm bất kỳ đâu trong phòng họp
+      ['click', 'touchstart'].forEach(evt => {
+        document.getElementById('meetingScreen').addEventListener(evt, () => {
+          if (!state.speakerOn) return;
+          document.querySelectorAll('#remoteAudioContainer audio').forEach(el => {
+            if (el.paused && el.srcObject) playRemoteAudio(el);
+          });
+        }, { passive: true });
+      });
 
       // Kiểm tra nhắc lịch họp mỗi 30 giây cho Quản lý đang mở web
       setInterval(() => {
@@ -1236,7 +1258,7 @@
           }, 12000);
         } else if (iceState === 'connected' || iceState === 'completed') {
           const audioEl = document.getElementById(`audio-${peerId}`);
-          if (audioEl && audioEl.paused && state.speakerOn) playRemoteAudio(audioEl);
+          if (audioEl && state.speakerOn) playRemoteAudio(audioEl);
         }
         updateConnStatus();
         renderParticipants();
