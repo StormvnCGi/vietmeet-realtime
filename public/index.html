@@ -61,12 +61,28 @@
     </div>
 
     <div class="w-full max-w-md bg-[#181b20] p-5 sm:p-7 rounded-2xl border border-gray-800 shadow-xl flex flex-col gap-4">
-      <div>
-        <div class="flex items-center gap-2 text-blue-400 font-semibold text-xs sm:text-sm mb-1">
-          <i data-lucide="video" class="w-4 h-4"></i>
-          <span>VietMeet WebRTC Real-time</span>
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <div class="flex items-center gap-2 text-blue-400 font-semibold text-xs sm:text-sm mb-1">
+            <i data-lucide="video" class="w-4 h-4"></i>
+            <span>VietMeet WebRTC Real-time</span>
+          </div>
+          <h1 class="text-xl sm:text-2xl font-bold text-white">Sẵn sàng tham gia?</h1>
         </div>
-        <h1 class="text-xl sm:text-2xl font-bold text-white">Sẵn sàng tham gia?</h1>
+        <button id="openManagerBtn" onclick="openManagerModal()" class="px-3 py-1.5 bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/40 text-indigo-300 rounded-xl text-xs font-medium flex items-center gap-1.5 transition shrink-0">
+          <i data-lucide="calendar-clock" class="w-3.5 h-3.5"></i>
+          <span id="openManagerBtnText">Quản lý</span>
+        </button>
+      </div>
+
+      <!-- Thẻ thông tin cuộc họp đã lên lịch (chỉ hiện khi vào qua link lịch họp) -->
+      <div id="scheduledMeetingCard" class="hidden bg-blue-950/40 border border-blue-500/30 rounded-xl p-3.5 flex flex-col gap-1.5">
+        <div class="flex items-center justify-between gap-2">
+          <span id="schedTitle" class="font-semibold text-sm text-white truncate">Cuộc họp trực tuyến</span>
+          <span id="schedStatusBadge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 shrink-0">Chờ mở</span>
+        </div>
+        <div id="schedMeta" class="text-xs text-gray-300"></div>
+        <div id="schedCountdown" class="hidden text-xs font-mono text-amber-300 bg-amber-500/10 border border-amber-500/20 px-2.5 py-1.5 rounded-lg mt-1"></div>
       </div>
 
       <div>
@@ -78,7 +94,7 @@
       <div>
         <label class="block text-xs font-medium text-gray-400 uppercase tracking-wider mb-1">Mã phòng họp</label>
         <div class="flex gap-2">
-          <input id="roomCodeInput" type="text"
+          <input id="roomCodeInput" type="text" onchange="checkRoomMeetingInfo()"
             class="flex-1 bg-[#111317] border border-gray-700 focus:border-blue-500 rounded-xl px-3.5 py-2.5 text-sm font-mono text-blue-300 outline-none min-w-0" />
           <button onclick="copyInviteLink()" class="px-3.5 py-2.5 bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/40 text-blue-300 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-1.5 transition shrink-0" title="Sao chép link mời">
             <i data-lucide="link" class="w-4 h-4"></i>
@@ -88,8 +104,25 @@
       </div>
 
       <button id="joinBtn" onclick="joinMeeting()" class="w-full py-3 sm:py-3.5 bg-blue-600 hover:bg-blue-500 active:scale-[0.99] text-white font-semibold rounded-xl shadow-lg shadow-blue-600/25 transition flex items-center justify-center gap-2 mt-1">
-        <span>Tham gia ngay</span>
+        <span id="joinBtnText">Tham gia ngay</span>
         <i data-lucide="arrow-right" class="w-4 h-4"></i>
+      </button>
+    </div>
+  </div>
+
+  <!-- MÀN HÌNH CHỜ QUẢN LÝ DUYỆT (WAITING ROOM) -->
+  <div id="waitingRoomScreen" class="hidden fixed inset-0 bg-[#111317] z-40 flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-[#181b20] border border-gray-800 rounded-2xl p-6 sm:p-8 shadow-2xl flex flex-col items-center text-center gap-4">
+      <div class="w-16 h-16 rounded-full bg-blue-600/20 border border-blue-500/40 flex items-center justify-center animate-pulse">
+        <i data-lucide="clock" class="w-8 h-8 text-blue-400"></i>
+      </div>
+      <div>
+        <h2 class="text-xl font-bold text-white">Đang chờ quản lý duyệt...</h2>
+        <p id="waitingMeetingTitle" class="text-sm text-blue-300 mt-1"></p>
+        <p class="text-xs text-gray-400 mt-2">Yêu cầu tham gia của bạn đã được gửi tới chủ phòng. Bạn sẽ tự động vào họp ngay khi được chấp thuận.</p>
+      </div>
+      <button onclick="cancelWaitingRequest()" class="mt-2 px-5 py-2.5 bg-gray-800 hover:bg-gray-700 text-gray-200 text-sm font-medium rounded-xl transition">
+        Hủy yêu cầu
       </button>
     </div>
   </div>
@@ -107,12 +140,30 @@
         </button>
       </div>
       <div class="flex items-center gap-1.5 sm:gap-2.5 text-xs text-gray-400 shrink-0">
+        <button id="endMeetingHostBtn" onclick="endCurrentMeetingAsHost()" class="hidden bg-red-600/20 hover:bg-red-600/30 text-red-300 border border-red-500/40 px-2.5 py-1 rounded-md font-medium whitespace-nowrap transition">
+          Kết thúc phòng
+        </button>
         <span id="meetingTimer" class="font-mono bg-gray-800/70 px-2 py-1 rounded-md text-gray-200">00:00</span>
-        <button onclick="openSideTab('people')" class="bg-blue-600/20 text-blue-400 border border-blue-500/30 px-2 py-1 rounded-md font-medium whitespace-nowrap">
+        <button onclick="openSideTab('people')" class="relative bg-blue-600/20 text-blue-400 border border-blue-500/30 px-2 py-1 rounded-md font-medium whitespace-nowrap">
           <span id="participantCountBadge">1 người</span>
+          <span id="waitingCountPill" class="hidden ml-1 bg-amber-500 text-gray-950 px-1.5 py-0.5 rounded-full text-[10px] font-bold">0</span>
         </button>
       </div>
     </header>
+
+    <!-- Popup nổi duyệt khách vào phòng (chỉ hiện với Quản lý khi có người xin vào) -->
+    <div id="waitingApprovalPopup" class="hidden fixed top-16 right-4 z-40 w-80 max-w-[92vw] bg-[#181b20] border border-amber-500/50 rounded-2xl shadow-2xl p-3.5 flex flex-col gap-2.5">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-1.5 text-xs font-semibold text-amber-400">
+          <i data-lucide="user-plus" class="w-4 h-4"></i>
+          <span>Yêu cầu vào phòng</span>
+        </div>
+        <button onclick="admitAllWaiting()" class="text-[11px] bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 px-2 py-0.5 rounded-md font-medium transition">
+          Duyệt tất cả
+        </button>
+      </div>
+      <div id="waitingApprovalList" class="flex flex-col gap-2 max-h-56 overflow-y-auto"></div>
+    </div>
 
     <!-- Banner mở khóa âm thanh nếu trình duyệt di động chặn autoplay -->
     <div id="unlockAudioBanner" onclick="unlockAllRemoteAudio()" class="hidden bg-amber-500 text-gray-950 text-xs sm:text-sm font-semibold py-2 px-4 text-center cursor-pointer flex items-center justify-center gap-2">
@@ -316,6 +367,122 @@
     </div>
   </div>
 
+  <!-- MODAL QUẢN LÝ & LÊN LỊCH CUỘC HỌP -->
+  <div id="managerModal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+    <div class="bg-[#181b20] border border-gray-700 rounded-2xl w-full max-w-2xl p-5 sm:p-6 shadow-2xl flex flex-col gap-4 my-auto max-h-[92dvh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-gray-800 pb-3">
+        <div class="flex items-center gap-2 font-semibold text-white">
+          <i data-lucide="calendar-clock" class="w-5 h-5 text-indigo-400"></i>
+          <span>Quản lý & Lên lịch cuộc họp</span>
+        </div>
+        <button onclick="closeManagerModal()" class="p-1.5 hover:bg-gray-800 rounded-lg text-gray-400">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- Khung đăng nhập Quản lý -->
+      <form id="managerLoginForm" onsubmit="loginManager(event)" class="flex flex-col gap-3">
+        <p class="text-xs text-gray-400">Đăng nhập tài khoản Quản lý để tạo cuộc họp, lên lịch, lấy link gửi trước và duyệt người tham gia.</p>
+        <div>
+          <label class="block text-xs text-gray-400 mb-1">Tên đăng nhập</label>
+          <input id="mgrLoginUser" type="text" required placeholder="admin" class="w-full bg-[#111317] border border-gray-700 focus:border-indigo-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none" />
+        </div>
+        <div>
+          <label class="block text-xs text-gray-400 mb-1">Mật khẩu</label>
+          <input id="mgrLoginPass" type="password" required placeholder="Nhập mật khẩu..." class="w-full bg-[#111317] border border-gray-700 focus:border-indigo-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none" />
+        </div>
+        <button type="submit" class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold rounded-xl transition">
+          Đăng nhập Quản lý
+        </button>
+      </form>
+
+      <!-- Bảng điều khiển sau khi đăng nhập -->
+      <div id="managerDashboard" class="hidden flex flex-col gap-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 bg-[#111317] p-3 rounded-xl border border-gray-800">
+          <div class="flex items-center gap-2 text-xs sm:text-sm">
+            <span id="mgrDisplayName" class="font-semibold text-white"></span>
+            <span id="mgrRoleBadge" class="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-indigo-600/30 text-indigo-300"></span>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="notifPermBtn" onclick="requestWebNotifications()" class="text-xs bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 px-2.5 py-1.5 rounded-lg flex items-center gap-1 transition">
+              <i data-lucide="bell" class="w-3.5 h-3.5"></i>
+              <span>Bật nhắc lịch</span>
+            </button>
+            <button onclick="logoutManager()" class="text-xs bg-gray-800 hover:bg-gray-700 text-gray-300 px-2.5 py-1.5 rounded-lg transition">Đăng xuất</button>
+          </div>
+        </div>
+
+        <div class="flex gap-1 bg-gray-900 p-1 rounded-xl w-fit">
+          <button id="mgrTabMeetings" onclick="switchManagerTab('meetings')" class="px-3.5 py-1.5 rounded-lg text-xs font-medium bg-gray-800 text-white transition">Lịch họp</button>
+          <button id="mgrTabManagers" onclick="switchManagerTab('managers')" class="hidden px-3.5 py-1.5 rounded-lg text-xs font-medium text-gray-400 hover:text-white transition">Danh sách Quản lý</button>
+        </div>
+
+        <!-- Tab 1: Tạo & Danh sách lịch họp -->
+        <div id="mgrMeetingsView" class="flex flex-col gap-4">
+          <div class="bg-[#111317] border border-gray-800 rounded-xl p-4 flex flex-col gap-3">
+            <div class="text-xs font-semibold text-blue-400 uppercase tracking-wider">Tạo cuộc họp mới</div>
+            <input id="newMeetTitle" type="text" placeholder="Tên cuộc họp (vd: Họp giao ban sáng thứ 2)..." class="w-full bg-[#181b20] border border-gray-700 focus:border-blue-500 rounded-xl px-3.5 py-2 text-sm text-white outline-none" />
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label class="block text-[11px] text-gray-400 mb-1">Ngày & giờ họp</label>
+                <input id="newMeetTime" type="datetime-local" class="w-full bg-[#181b20] border border-gray-700 focus:border-blue-500 rounded-xl px-3 py-2 text-sm text-white outline-none" />
+              </div>
+              <div>
+                <label class="block text-[11px] text-gray-400 mb-1">Thời lượng</label>
+                <select id="newMeetDuration" class="w-full bg-[#181b20] border border-gray-700 focus:border-blue-500 rounded-xl px-3 py-2 text-sm text-white outline-none">
+                  <option value="30">30 phút</option>
+                  <option value="60" selected>60 phút (1 giờ)</option>
+                  <option value="90">90 phút</option>
+                  <option value="120">120 phút (2 giờ)</option>
+                </select>
+              </div>
+            </div>
+            <label class="flex items-center gap-2 text-xs text-gray-300 cursor-pointer">
+              <input id="newMeetApproval" type="checkbox" checked class="rounded border-gray-600 bg-gray-800 text-blue-500" />
+              <span>Yêu cầu quản lý chấp thuận (duyệt phòng chờ) khi khách vào</span>
+            </label>
+            <div class="flex flex-col sm:flex-row gap-2">
+              <button onclick="createMeeting(false)" class="flex-1 py-2.5 bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-semibold rounded-xl transition flex items-center justify-center gap-1.5">
+                <i data-lucide="calendar-plus" class="w-4 h-4"></i>
+                <span>Lên lịch & Tạo link</span>
+              </button>
+              <button onclick="createMeeting(true)" class="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-semibold rounded-xl transition flex items-center justify-center gap-1.5">
+                <i data-lucide="video" class="w-4 h-4"></i>
+                <span>Mở họp ngay bây giờ</span>
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-semibold text-gray-300 uppercase tracking-wider">Danh sách cuộc họp</span>
+              <button onclick="loadManagerMeetings()" class="text-xs text-blue-400 hover:underline flex items-center gap-1">
+                <i data-lucide="refresh-cw" class="w-3 h-3"></i> Làm mới
+              </button>
+            </div>
+            <div id="managerMeetingsList" class="flex flex-col gap-2.5"></div>
+          </div>
+        </div>
+
+        <!-- Tab 2: Quản lý tài khoản Quản lý (chỉ Admin chính) -->
+        <div id="mgrManagersView" class="hidden flex flex-col gap-4">
+          <form onsubmit="addNewManager(event)" class="bg-[#111317] border border-gray-800 rounded-xl p-4 flex flex-col gap-2.5">
+            <div class="text-xs font-semibold text-indigo-400 uppercase tracking-wider">Thêm người quản lý mới</div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <input id="newMgrName" type="text" required placeholder="Tên hiển thị..." class="bg-[#181b20] border border-gray-700 rounded-xl px-3 py-2 text-sm text-white outline-none" />
+              <input id="newMgrUser" type="text" required placeholder="Tên đăng nhập..." class="bg-[#181b20] border border-gray-700 rounded-xl px-3 py-2 text-sm text-white outline-none" />
+              <input id="newMgrPass" type="password" required placeholder="Mật khẩu..." class="bg-[#181b20] border border-gray-700 rounded-xl px-3 py-2 text-sm text-white outline-none" />
+            </div>
+            <button type="submit" class="w-full py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-xl transition">
+              + Thêm Quản lý
+            </button>
+          </form>
+          <div id="managersList" class="flex flex-col gap-2"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Modal xem ảnh phóng to -->
   <div id="imageLightbox" onclick="closeLightbox()" class="hidden fixed inset-0 bg-black/90 backdrop-blur-sm z-50 flex items-center justify-center p-4 cursor-zoom-out">
     <img id="lightboxImg" src="" class="max-w-full max-h-full rounded-xl shadow-2xl object-contain" />
@@ -428,6 +595,15 @@
       socket: null,
       roomId: '',
       myName: '',
+      managerToken: safeGet('vietmeet_mgr_token'),
+      managerInfo: null,
+      isHost: false,
+      currentMeetingInfo: null,
+      countdownInterval: null,
+      watchSocket: null,
+      waitingList: [],
+      managerMeetings: [],
+      notifiedMeetings: {},
       micOn: false,
       speakerOn: true,
       camOn: false,
@@ -473,9 +649,16 @@
 
       state.dummyVideoTrack = createDummyVideoTrack();
       state.dummyAudioTrack = createDummyAudioTrack();
+      await initManagerSession();
       loadIceConfig();
+      await checkRoomMeetingInfo();
       await initLocalDevices();
       await refreshMediaDevices();
+
+      // Kiểm tra nhắc lịch họp mỗi 30 giây cho Quản lý đang mở web
+      setInterval(() => {
+        if (state.managerInfo) checkUpcomingMeetingReminders();
+      }, 30000);
 
       setInterval(() => {
         if (!document.getElementById('settingsModal').classList.contains('hidden')) {
@@ -901,6 +1084,8 @@
       state.myName = name;
       state.roomId = room;
       try { localStorage.setItem('vietmeet_name', name); } catch (e) {}
+
+      if (!state.iceConfigLoaded) await loadIceConfig();
       window.history.replaceState({}, '', `?room=${encodeURIComponent(room)}`);
 
       // Chỉ mở lại Micro nếu chưa có track đang sống (tránh mở trùng làm lỗi mic khi vào phòng)
@@ -909,14 +1094,13 @@
         catch (err) { stopLocalAudio(); }
       }
 
-      document.getElementById('lobbyScreen').classList.add('hidden');
-      document.getElementById('meetingScreen').classList.remove('hidden');
+      if (state.watchSocket) {
+        state.watchSocket.disconnect();
+        state.watchSocket = null;
+      }
+      clearInterval(state.countdownInterval);
+
       document.getElementById('headerRoomCode').textContent = room;
-
-      // Đảm bảo đã tải cấu hình STUN/TURN từ server trước khi tạo PeerConnection
-      if (!state.iceConfigLoaded) await loadIceConfig();
-
-      startMeetingTimer();
       connectSignalingServer();
     }
 
@@ -1075,35 +1259,76 @@
       state.socket = io({ transports: ['websocket', 'polling'] });
 
       state.socket.on('connect', () => {
-        // Kết nối lại sau khi rớt mạng: socket.id mới -> làm sạch trạng thái cũ rồi vào phòng lại
         if (state.joinedOnce) resetRoomState();
         state.joinedOnce = true;
         updateConnStatus();
 
+        state.socket.emit('join-room', {
+          roomId: state.roomId,
+          userData: { name: state.myName, audio: state.micOn, video: state.camOn },
+          managerToken: state.managerToken || ''
+        });
+      });
+
+      // Được phép vào phòng (Quản lý hoặc khách đã được duyệt)
+      state.socket.on('admit-granted', ({ isHost } = {}) => {
+        state.isHost = Boolean(isHost);
+        document.getElementById('lobbyScreen').classList.add('hidden');
+        document.getElementById('waitingRoomScreen').classList.add('hidden');
+        document.getElementById('meetingScreen').classList.remove('hidden');
+        document.getElementById('endMeetingHostBtn').classList.toggle('hidden', !state.isHost);
+
         const myId = state.socket.id;
         state.participants[myId] = {
           id: myId,
-          name: `${state.myName} (Bạn)`,
+          name: `${state.myName} (Bạn${state.isHost ? ' • Quản lý' : ''})`,
           audio: state.micOn,
           video: state.camOn,
           screen: state.isSharingScreen,
           hand: state.handRaised,
           isLocal: true,
+          isHost: state.isHost,
           iceState: 'connected'
         };
         if (state.isSharingScreen) state.activeScreenUserId = myId;
-
-        state.socket.emit('join-room', {
-          roomId: state.roomId,
-          userData: { name: state.myName, audio: state.micOn, video: state.camOn }
-        });
         if (state.isSharingScreen || state.handRaised) {
           state.socket.emit('update-state', { screen: state.isSharingScreen, hand: state.handRaised });
         }
 
+        if (!state.timerInterval) startMeetingTimer();
         updateControlButtons();
         renderParticipants();
         if (state.audioTrack) setupLocalAudioAnalyzer();
+      });
+
+      // Khách phải chờ Quản lý duyệt
+      state.socket.on('waiting-for-approval', ({ title, hostName } = {}) => {
+        document.getElementById('lobbyScreen').classList.add('hidden');
+        document.getElementById('meetingScreen').classList.add('hidden');
+        document.getElementById('waitingRoomScreen').classList.remove('hidden');
+        document.getElementById('waitingMeetingTitle').textContent = title ? `${title}${hostName ? ` • Quản lý: ${hostName}` : ''}` : '';
+        lucide.createIcons();
+      });
+
+      // Bị từ chối hoặc phòng chưa mở / đã kết thúc
+      state.socket.on('join-denied', ({ message } = {}) => {
+        showToast(message || 'Không thể tham gia phòng họp.');
+        returnToLobbyFromSocket();
+        checkRoomMeetingInfo();
+      });
+
+      // Quản lý kết thúc cuộc họp
+      state.socket.on('meeting-ended', ({ message } = {}) => {
+        showToast(message || 'Cuộc họp đã kết thúc.');
+        setTimeout(() => leaveMeeting(), 1200);
+      });
+
+      // Cập nhật danh sách khách đang chờ duyệt (chỉ gửi tới Host)
+      state.socket.on('waiting-list-updated', (list) => {
+        const prevLen = state.waitingList.length;
+        state.waitingList = Array.isArray(list) ? list : [];
+        if (state.waitingList.length > prevLen) playNotificationChime();
+        renderWaitingApprovalUI();
       });
 
       state.socket.on('disconnect', () => updateConnStatus());
@@ -1724,6 +1949,559 @@
       if (state.screenTrack) state.screenTrack.stop();
       if (state.dummyVideoTrack) state.dummyVideoTrack.stop();
       window.location.href = window.location.pathname;
+    }
+
+    // =========================================================================
+    // QUẢN LÝ CUỘC HỌP, LÊN LỊCH, GOOGLE CALENDAR, THÔNG BÁO & PHÒNG CHỜ DUYỆT
+    // =========================================================================
+    function playNotificationChime() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(660, ctx.currentTime);
+        osc.frequency.setValueAtTime(880, ctx.currentTime + 0.12);
+        gain.gain.setValueAtTime(0.18, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.4);
+        setTimeout(() => ctx.close().catch(() => {}), 500);
+      } catch (e) {}
+    }
+
+    function returnToLobbyFromSocket() {
+      clearInterval(state.timerInterval);
+      state.timerInterval = null;
+      if (state.socket) { state.socket.disconnect(); state.socket = null; }
+      state.joinedOnce = false;
+      resetRoomState();
+      document.getElementById('waitingRoomScreen').classList.add('hidden');
+      document.getElementById('meetingScreen').classList.add('hidden');
+      document.getElementById('lobbyScreen').classList.remove('hidden');
+      const joinBtn = document.getElementById('joinBtn');
+      joinBtn.disabled = false;
+      joinBtn.classList.remove('opacity-60');
+    }
+
+    function cancelWaitingRequest() {
+      returnToLobbyFromSocket();
+      showToast('Đã hủy yêu cầu tham gia.');
+    }
+
+    function renderWaitingApprovalUI() {
+      const popup = document.getElementById('waitingApprovalPopup');
+      const listEl = document.getElementById('waitingApprovalList');
+      const pill = document.getElementById('waitingCountPill');
+      if (!state.isHost || !state.waitingList.length) {
+        popup.classList.add('hidden');
+        pill.classList.add('hidden');
+        return;
+      }
+      pill.textContent = String(state.waitingList.length);
+      pill.classList.remove('hidden');
+      popup.classList.remove('hidden');
+      listEl.innerHTML = '';
+      state.waitingList.forEach((guest) => {
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between gap-2 bg-[#111317] border border-gray-800 rounded-xl p-2.5';
+        const nm = document.createElement('span');
+        nm.className = 'text-xs font-medium text-white truncate';
+        nm.textContent = guest.name;
+        const btns = document.createElement('div');
+        btns.className = 'flex items-center gap-1.5 shrink-0';
+        const okBtn = document.createElement('button');
+        okBtn.className = 'px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold rounded-lg transition';
+        okBtn.textContent = 'Chấp nhận';
+        okBtn.onclick = () => decideWaitingGuest(guest.id, true);
+        const noBtn = document.createElement('button');
+        noBtn.className = 'px-2 py-1 bg-red-600/20 hover:bg-red-600/40 text-red-300 text-[11px] font-medium rounded-lg transition';
+        noBtn.textContent = 'Từ chối';
+        noBtn.onclick = () => decideWaitingGuest(guest.id, false);
+        btns.append(okBtn, noBtn);
+        row.append(nm, btns);
+        listEl.appendChild(row);
+      });
+      lucide.createIcons();
+    }
+
+    function decideWaitingGuest(targetSocketId, approve) {
+      if (state.socket) state.socket.emit('host-decide-waiting', { targetSocketId, approve });
+    }
+
+    function admitAllWaiting() {
+      if (state.socket) state.socket.emit('host-admit-all');
+    }
+
+    async function endCurrentMeetingAsHost() {
+      if (!state.isHost || !state.roomId) return;
+      if (!confirm('Kết thúc cuộc họp này cho tất cả mọi người?')) return;
+      try {
+        await apiAuthFetch(`/api/meetings/${encodeURIComponent(state.roomId)}/end`, { method: 'POST' });
+      } catch (e) {}
+      leaveMeeting();
+    }
+
+    async function checkRoomMeetingInfo() {
+      const code = (document.getElementById('roomCodeInput')?.value || '').trim();
+      const card = document.getElementById('scheduledMeetingCard');
+      const joinBtn = document.getElementById('joinBtn');
+      const joinText = document.getElementById('joinBtnText');
+      clearInterval(state.countdownInterval);
+
+      if (!code) {
+        card.classList.add('hidden');
+        return;
+      }
+
+      try {
+        const res = await fetch(`/api/meetings/${encodeURIComponent(code)}/public`, { cache: 'no-store' });
+        const info = await res.json();
+        if (!info.exists) {
+          state.currentMeetingInfo = null;
+          card.classList.add('hidden');
+          joinBtn.disabled = false;
+          joinBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+          joinText.textContent = 'Tham gia ngay';
+          return;
+        }
+
+        state.currentMeetingInfo = info;
+        card.classList.remove('hidden');
+        document.getElementById('schedTitle').textContent = info.title;
+        const dtStr = new Date(info.scheduledAt).toLocaleString('vi-VN', {
+          hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric'
+        });
+        document.getElementById('schedMeta').textContent = `Chủ phòng: ${info.hostName} • Lịch: ${dtStr} (${info.durationMinutes} phút)`;
+
+        const badge = document.getElementById('schedStatusBadge');
+        const cdEl = document.getElementById('schedCountdown');
+
+        if (info.status === 'ended') {
+          badge.textContent = 'Đã kết thúc';
+          badge.className = 'text-[11px] font-semibold px-2 py-0.5 rounded-full bg-red-500/20 text-red-300 shrink-0';
+          cdEl.classList.add('hidden');
+          joinBtn.disabled = true;
+          joinBtn.classList.add('opacity-50', 'cursor-not-allowed');
+          joinText.textContent = 'Cuộc họp đã kết thúc';
+        } else if (info.status === 'scheduled' && !state.managerInfo) {
+          badge.textContent = 'Chưa mở phòng';
+          badge.className = 'text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 shrink-0';
+          cdEl.classList.remove('hidden');
+          joinBtn.disabled = true;
+          joinBtn.classList.add('opacity-50', 'cursor-not-allowed');
+          joinText.textContent = 'Đang chờ quản lý mở phòng...';
+
+          const updateCountdown = () => {
+            const diff = new Date(info.scheduledAt).getTime() - Date.now();
+            if (diff <= 0) {
+              cdEl.textContent = 'Đã đến giờ họp — đang chờ quản lý mở phòng...';
+            } else {
+              const h = Math.floor(diff / 3600000);
+              const m = Math.floor((diff % 3600000) / 60000);
+              const s = Math.floor((diff % 60000) / 1000);
+              cdEl.textContent = `Bắt đầu sau: ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+            }
+          };
+          updateCountdown();
+          state.countdownInterval = setInterval(updateCountdown, 1000);
+
+          // Kết nối socket nhẹ để tự mở nút ngay khi quản lý bấm "Mở phòng"
+          if (!state.watchSocket) {
+            state.watchSocket = io({ transports: ['websocket', 'polling'] });
+            state.watchSocket.on('connect', () => state.watchSocket.emit('watch-meeting', code));
+            state.watchSocket.on('meeting-status-changed', ({ roomCode, status }) => {
+              if (roomCode === code) {
+                if (status === 'open') showToast('Quản lý đã mở phòng họp! Bạn có thể tham gia ngay.');
+                checkRoomMeetingInfo();
+              }
+            });
+          } else {
+            state.watchSocket.emit('watch-meeting', code);
+          }
+        } else {
+          badge.textContent = info.status === 'scheduled' ? 'Sẵn sàng mở (Quản lý)' : 'Đang mở';
+          badge.className = 'text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 shrink-0';
+          cdEl.classList.add('hidden');
+          joinBtn.disabled = false;
+          joinBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+          if (state.managerInfo) {
+            joinText.textContent = info.status === 'scheduled' ? 'Mở phòng & Vào họp (Quản lý)' : 'Vào phòng (Quản lý)';
+          } else {
+            joinText.textContent = info.requireApproval ? 'Gửi yêu cầu tham gia' : 'Tham gia ngay';
+          }
+        }
+      } catch (e) {}
+    }
+
+    async function apiAuthFetch(url, options = {}) {
+      const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
+      if (state.managerToken) headers.Authorization = `Bearer ${state.managerToken}`;
+      const res = await fetch(url, { ...options, headers });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `Lỗi HTTP ${res.status}`);
+      return data;
+    }
+
+    async function initManagerSession() {
+      if (!state.managerToken) return;
+      try {
+        const data = await apiAuthFetch('/api/auth/me');
+        state.managerInfo = data.manager;
+        updateManagerHeaderUI();
+        await loadManagerMeetings();
+      } catch (e) {
+        state.managerToken = '';
+        state.managerInfo = null;
+        try { localStorage.removeItem('vietmeet_mgr_token'); } catch (_) {}
+      }
+    }
+
+    function updateManagerHeaderUI() {
+      const btnText = document.getElementById('openManagerBtnText');
+      if (state.managerInfo) {
+        btnText.textContent = `QL: ${state.managerInfo.displayName}`;
+        document.getElementById('managerLoginForm').classList.add('hidden');
+        document.getElementById('managerDashboard').classList.remove('hidden');
+        document.getElementById('mgrDisplayName').textContent = state.managerInfo.displayName;
+        document.getElementById('mgrRoleBadge').textContent = state.managerInfo.role === 'admin' ? 'Admin' : 'Quản lý';
+        document.getElementById('mgrTabManagers').classList.toggle('hidden', state.managerInfo.role !== 'admin');
+        updateNotifButtonState();
+      } else {
+        btnText.textContent = 'Quản lý';
+        document.getElementById('managerLoginForm').classList.remove('hidden');
+        document.getElementById('managerDashboard').classList.add('hidden');
+      }
+    }
+
+    function openManagerModal() {
+      document.getElementById('managerModal').classList.remove('hidden');
+      updateManagerHeaderUI();
+      // Đặt mặc định thời gian họp là +30 phút từ hiện tại
+      const dtInput = document.getElementById('newMeetTime');
+      if (dtInput && !dtInput.value) {
+        const d = new Date(Date.now() + 30 * 60000);
+        const pad = (n) => String(n).padStart(2, '0');
+        dtInput.value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+      }
+      if (state.managerInfo) loadManagerMeetings();
+      lucide.createIcons();
+    }
+
+    function closeManagerModal() {
+      document.getElementById('managerModal').classList.add('hidden');
+    }
+
+    async function loginManager(e) {
+      e.preventDefault();
+      const username = document.getElementById('mgrLoginUser').value.trim();
+      const password = document.getElementById('mgrLoginPass').value;
+      try {
+        const data = await apiAuthFetch('/api/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({ username, password })
+        });
+        state.managerToken = data.token;
+        state.managerInfo = data.manager;
+        try { localStorage.setItem('vietmeet_mgr_token', data.token); } catch (_) {}
+        if (!document.getElementById('userNameInput').value.trim()) {
+          document.getElementById('userNameInput').value = data.manager.displayName;
+          updateInitials();
+        }
+        updateManagerHeaderUI();
+        await loadManagerMeetings();
+        await checkRoomMeetingInfo();
+        showToast(`Xin chào Quản lý ${data.manager.displayName}!`);
+      } catch (err) {
+        showToast(err.message);
+      }
+    }
+
+    function logoutManager() {
+      state.managerToken = '';
+      state.managerInfo = null;
+      state.managerMeetings = [];
+      try { localStorage.removeItem('vietmeet_mgr_token'); } catch (_) {}
+      updateManagerHeaderUI();
+      checkRoomMeetingInfo();
+      showToast('Đã đăng xuất tài khoản Quản lý.');
+    }
+
+    function switchManagerTab(tab) {
+      document.getElementById('mgrMeetingsView').classList.toggle('hidden', tab !== 'meetings');
+      document.getElementById('mgrManagersView').classList.toggle('hidden', tab !== 'managers');
+      document.getElementById('mgrTabMeetings').className = `px-3.5 py-1.5 rounded-lg text-xs font-medium transition ${tab === 'meetings' ? 'bg-gray-800 text-white' : 'text-gray-400 hover:text-white'}`;
+      document.getElementById('mgrTabManagers').className = `px-3.5 py-1.5 rounded-lg text-xs font-medium transition ${tab === 'managers' ? 'bg-gray-800 text-white' : 'text-gray-400 hover:text-white'}`;
+      if (tab === 'managers') loadManagersList();
+    }
+
+    function buildGoogleCalendarUrl(meeting) {
+      const start = new Date(meeting.scheduled_at);
+      const end = new Date(start.getTime() + (meeting.duration_minutes || 60) * 60000);
+      const fmt = (d) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+      const link = `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(meeting.room_code)}`;
+      const details = `Link tham gia cuộc họp VietMeet:\n${link}\n\nQuản lý: ${meeting.host_name}`;
+      const params = new URLSearchParams({
+        action: 'TEMPLATE',
+        text: meeting.title,
+        dates: `${fmt(start)}/${fmt(end)}`,
+        details,
+        location: link
+      });
+      return `https://calendar.google.com/calendar/render?${params.toString()}`;
+    }
+
+    async function createMeeting(startNow) {
+      const title = document.getElementById('newMeetTitle').value.trim() || 'Cuộc họp trực tuyến';
+      const timeVal = document.getElementById('newMeetTime').value;
+      const durationMinutes = parseInt(document.getElementById('newMeetDuration').value, 10) || 60;
+      const requireApproval = document.getElementById('newMeetApproval').checked;
+
+      if (!startNow && !timeVal) {
+        showToast('Vui lòng chọn ngày giờ họp.');
+        return;
+      }
+
+      try {
+        const scheduledAt = startNow ? new Date().toISOString() : new Date(timeVal).toISOString();
+        const data = await apiAuthFetch('/api/meetings', {
+          method: 'POST',
+          body: JSON.stringify({ title, scheduledAt, durationMinutes, requireApproval, startNow })
+        });
+        document.getElementById('newMeetTitle').value = '';
+        await loadManagerMeetings();
+        const m = data.meeting;
+        const inviteUrl = `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(m.room_code)}`;
+        try { await navigator.clipboard.writeText(inviteUrl); } catch (_) {}
+        if (startNow) {
+          closeManagerModal();
+          openAndEnterMeeting(m.room_code, true);
+        } else {
+          showToast('Đã tạo lịch họp & sao chép link mời! Bạn có thể bấm "+ Google Calendar" để lưu lịch.');
+        }
+      } catch (err) {
+        showToast(err.message);
+      }
+    }
+
+    async function loadManagerMeetings() {
+      if (!state.managerInfo) return;
+      try {
+        const data = await apiAuthFetch('/api/meetings');
+        state.managerMeetings = data.meetings || [];
+        renderManagerMeetings();
+      } catch (e) {}
+    }
+
+    function renderManagerMeetings() {
+      const listEl = document.getElementById('managerMeetingsList');
+      if (!listEl) return;
+      listEl.innerHTML = '';
+      if (!state.managerMeetings.length) {
+        listEl.innerHTML = '<div class="text-xs text-gray-500 text-center py-4">Chưa có cuộc họp nào. Hãy tạo lịch họp ở trên!</div>';
+        return;
+      }
+      state.managerMeetings.forEach((m) => {
+        const card = document.createElement('div');
+        card.className = 'bg-[#111317] border border-gray-800 rounded-xl p-3.5 flex flex-col gap-2.5';
+
+        const top = document.createElement('div');
+        top.className = 'flex items-start justify-between gap-2';
+        const info = document.createElement('div');
+        info.className = 'min-w-0';
+        const title = document.createElement('div');
+        title.className = 'text-sm font-semibold text-white truncate';
+        title.textContent = m.title;
+        const meta = document.createElement('div');
+        meta.className = 'text-[11px] text-gray-400 mt-0.5';
+        const dtStr = new Date(m.scheduled_at).toLocaleString('vi-VN', {
+          hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric'
+        });
+        meta.textContent = `${dtStr} (${m.duration_minutes}p) • ${m.host_name} • Mã: ${m.room_code}`;
+        info.append(title, meta);
+
+        const badge = document.createElement('span');
+        const statusMap = {
+          scheduled: ['Đã lên lịch', 'bg-amber-500/20 text-amber-300'],
+          open: [`Đang mở (${m.activeParticipants || 0})`, 'bg-emerald-500/20 text-emerald-300'],
+          ended: ['Đã kết thúc', 'bg-gray-700/60 text-gray-400']
+        };
+        const [stLabel, stCls] = statusMap[m.status] || statusMap.scheduled;
+        badge.className = `text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${stCls}`;
+        badge.textContent = stLabel;
+        top.append(info, badge);
+
+        const actions = document.createElement('div');
+        actions.className = 'flex flex-wrap gap-1.5';
+
+        const copyBtn = document.createElement('button');
+        copyBtn.className = 'px-2.5 py-1.5 bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 text-xs rounded-lg transition';
+        copyBtn.textContent = 'Copy link';
+        copyBtn.onclick = async () => {
+          const url = `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(m.room_code)}`;
+          try { await navigator.clipboard.writeText(url); } catch (_) {}
+          showToast('Đã sao chép link mời!');
+        };
+
+        const gcalLink = document.createElement('a');
+        gcalLink.href = buildGoogleCalendarUrl(m);
+        gcalLink.target = '_blank';
+        gcalLink.rel = 'noopener noreferrer';
+        gcalLink.className = 'px-2.5 py-1.5 bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 text-xs rounded-lg transition';
+        gcalLink.textContent = '+ Google Calendar';
+
+        actions.append(copyBtn, gcalLink);
+
+        if (m.status !== 'ended') {
+          const openBtn = document.createElement('button');
+          openBtn.className = 'px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold rounded-lg transition';
+          openBtn.textContent = m.status === 'scheduled' ? 'Mở phòng & Vào' : 'Vào phòng';
+          openBtn.onclick = () => openAndEnterMeeting(m.room_code, m.status === 'open');
+          actions.appendChild(openBtn);
+        }
+
+        if (m.status === 'open') {
+          const endBtn = document.createElement('button');
+          endBtn.className = 'px-2.5 py-1.5 bg-amber-600/20 hover:bg-amber-600/30 text-amber-300 text-xs rounded-lg transition';
+          endBtn.textContent = 'Kết thúc';
+          endBtn.onclick = async () => {
+            await apiAuthFetch(`/api/meetings/${encodeURIComponent(m.room_code)}/end`, { method: 'POST' });
+            loadManagerMeetings();
+            showToast('Đã kết thúc cuộc họp.');
+          };
+          actions.appendChild(endBtn);
+        }
+
+        const delBtn = document.createElement('button');
+        delBtn.className = 'px-2.5 py-1.5 bg-red-600/20 hover:bg-red-600/30 text-red-300 text-xs rounded-lg transition ml-auto';
+        delBtn.textContent = 'Xóa';
+        delBtn.onclick = async () => {
+          if (!confirm(`Xóa lịch họp "${m.title}"?`)) return;
+          await apiAuthFetch(`/api/meetings/${encodeURIComponent(m.room_code)}`, { method: 'DELETE' });
+          loadManagerMeetings();
+        };
+        actions.appendChild(delBtn);
+
+        card.append(top, actions);
+        listEl.appendChild(card);
+      });
+    }
+
+    async function openAndEnterMeeting(roomCode, alreadyOpen) {
+      try {
+        if (!alreadyOpen) {
+          await apiAuthFetch(`/api/meetings/${encodeURIComponent(roomCode)}/open`, { method: 'POST' });
+        }
+        closeManagerModal();
+        document.getElementById('roomCodeInput').value = roomCode;
+        if (!document.getElementById('userNameInput').value.trim() && state.managerInfo) {
+          document.getElementById('userNameInput').value = state.managerInfo.displayName;
+        }
+        await checkRoomMeetingInfo();
+        joinMeeting();
+      } catch (err) {
+        showToast(err.message);
+      }
+    }
+
+    async function loadManagersList() {
+      try {
+        const data = await apiAuthFetch('/api/managers');
+        const listEl = document.getElementById('managersList');
+        listEl.innerHTML = '';
+        if (!data.managers.length) {
+          listEl.innerHTML = '<div class="text-xs text-gray-500 text-center py-3">Chưa có quản lý phụ nào ngoài Admin chính.</div>';
+          return;
+        }
+        data.managers.forEach((m) => {
+          const row = document.createElement('div');
+          row.className = 'flex items-center justify-between bg-[#111317] border border-gray-800 rounded-xl p-3';
+          const left = document.createElement('div');
+          left.innerHTML = `<div class="text-sm font-medium text-white">${m.display_name}</div><div class="text-xs text-gray-400">@${m.username} • ${m.role}</div>`;
+          const del = document.createElement('button');
+          del.className = 'px-2.5 py-1 bg-red-600/20 hover:bg-red-600/30 text-red-300 text-xs rounded-lg';
+          del.textContent = 'Xóa';
+          del.onclick = async () => {
+            if (!confirm(`Xóa tài khoản quản lý "${m.display_name}"?`)) return;
+            await apiAuthFetch(`/api/managers/${encodeURIComponent(m.id)}`, { method: 'DELETE' });
+            loadManagersList();
+          };
+          row.append(left, del);
+          listEl.appendChild(row);
+        });
+      } catch (err) {
+        showToast(err.message);
+      }
+    }
+
+    async function addNewManager(e) {
+      e.preventDefault();
+      const displayName = document.getElementById('newMgrName').value.trim();
+      const username = document.getElementById('newMgrUser').value.trim();
+      const password = document.getElementById('newMgrPass').value;
+      try {
+        await apiAuthFetch('/api/managers', {
+          method: 'POST',
+          body: JSON.stringify({ displayName, username, password })
+        });
+        document.getElementById('newMgrName').value = '';
+        document.getElementById('newMgrUser').value = '';
+        document.getElementById('newMgrPass').value = '';
+        loadManagersList();
+        showToast(`Đã thêm Quản lý "${displayName}"!`);
+      } catch (err) {
+        showToast(err.message);
+      }
+    }
+
+    function updateNotifButtonState() {
+      const btn = document.getElementById('notifPermBtn');
+      if (!btn || !('Notification' in window)) return;
+      if (Notification.permission === 'granted') {
+        btn.innerHTML = '<i data-lucide="bell-ring" class="w-3.5 h-3.5"></i><span>Đã bật nhắc lịch</span>';
+      }
+    }
+
+    async function requestWebNotifications() {
+      if (!('Notification' in window)) {
+        showToast('Trình duyệt này không hỗ trợ thông báo hệ thống.');
+        return;
+      }
+      const perm = await Notification.requestPermission();
+      updateNotifButtonState();
+      lucide.createIcons();
+      showToast(perm === 'granted' ? 'Đã bật thông báo nhắc lịch họp trên trình duyệt!' : 'Bạn đã từ chối quyền thông báo.');
+    }
+
+    function checkUpcomingMeetingReminders() {
+      const now = Date.now();
+      for (const m of state.managerMeetings) {
+        if (m.status !== 'scheduled') continue;
+        const diffMin = (new Date(m.scheduled_at).getTime() - now) / 60000;
+        const key10 = `${m.room_code}-10m`;
+        const key0 = `${m.room_code}-0m`;
+        if (diffMin <= 10 && diffMin > 0 && !state.notifiedMeetings[key10]) {
+          state.notifiedMeetings[key10] = true;
+          fireScheduleAlert(`Sắp đến giờ họp (${Math.ceil(diffMin)} phút nữa): ${m.title}`, m.room_code);
+        } else if (diffMin <= 0 && diffMin > -15 && !state.notifiedMeetings[key0]) {
+          state.notifiedMeetings[key0] = true;
+          fireScheduleAlert(`Đã đến giờ mở phòng họp: ${m.title}`, m.room_code);
+        }
+      }
+    }
+
+    function fireScheduleAlert(msg, roomCode) {
+      playNotificationChime();
+      showToast(msg);
+      if ('Notification' in window && Notification.permission === 'granted') {
+        const n = new Notification('VietMeet — Nhắc lịch họp', { body: msg });
+        n.onclick = () => {
+          window.focus();
+          openManagerModal();
+        };
+      }
     }
   </script>
 </body>
