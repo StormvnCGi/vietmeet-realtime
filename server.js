@@ -51,30 +51,77 @@ const DEFAULT_STUN_SERVERS = [
   { urls: 'stun:stun1.l.google.com:19302' }
 ];
 
-// Cache ngắn cho Metered Dynamic TURN API (10 phút) để giảm số lần gọi API
+// Cache ngắn cho API TURN động để giảm số lần gọi ra ngoài
+let cfTurnCache = { expiresAt: 0, iceServers: null };
 let meteredCache = { expiresAt: 0, iceServers: null };
 
-function fetchJson(url, timeoutMs = 5000) {
+function requestJson(url, { method = 'GET', headers = {}, body = null, timeoutMs = 5000 } = {}) {
   return new Promise((resolve, reject) => {
-    const req = https.get(url, { timeout: timeoutMs }, (res) => {
-      if (res.statusCode < 200 || res.statusCode >= 300) {
-        res.resume();
-        return reject(new Error(`HTTP ${res.statusCode}`));
-      }
+    const u = new URL(url);
+    const payload = body ? JSON.stringify(body) : null;
+    const reqHeaders = { ...headers };
+    if (payload) {
+      reqHeaders['Content-Type'] = 'application/json';
+      reqHeaders['Content-Length'] = Buffer.byteLength(payload);
+    }
+
+    const req = https.request({
+      hostname: u.hostname,
+      port: u.port || 443,
+      path: u.pathname + u.search,
+      method,
+      headers: reqHeaders,
+      timeout: timeoutMs
+    }, (res) => {
       let data = '';
       res.on('data', (chunk) => { data += chunk; });
       res.on('end', () => {
+        if (res.statusCode < 200 || res.statusCode >= 300) {
+          return reject(new Error(`HTTP ${res.statusCode}: ${data.slice(0, 120)}`));
+        }
         try { resolve(JSON.parse(data)); }
         catch (err) { reject(err); }
       });
     });
+
     req.on('timeout', () => { req.destroy(new Error('Request timeout')); });
     req.on('error', reject);
+    if (payload) req.write(payload);
+    req.end();
   });
 }
 
 async function getIceConfig() {
-  // Cách 1 (Khuyên dùng): Metered Dynamic TURN API
+  // Cách 1 (Khuyên dùng nhất): Cloudflare Realtime TURN (miễn phí 1.000 GB/tháng)
+  // Đặt CF_TURN_KEY_ID và CF_TURN_API_TOKEN trong biến môi trường
+  const cfKeyId = (process.env.CF_TURN_KEY_ID || '').trim();
+  const cfToken = (process.env.CF_TURN_API_TOKEN || '').trim();
+
+  if (cfKeyId && cfToken) {
+    if (cfTurnCache.iceServers && Date.now() < cfTurnCache.expiresAt) {
+      return { iceServers: cfTurnCache.iceServers, turnConfigured: true, source: 'cloudflare-turn' };
+    }
+    try {
+      const cfUrl = `https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(cfKeyId)}/credentials/generate-ice-servers`;
+      const result = await requestJson(cfUrl, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${cfToken}` },
+        body: { ttl: 86400 } // credential sống 24 giờ, server cache 1 giờ
+      });
+      const cfServers = Array.isArray(result?.iceServers)
+        ? result.iceServers
+        : (result?.iceServers ? [result.iceServers] : []);
+      if (cfServers.length > 0) {
+        const merged = [...DEFAULT_STUN_SERVERS, ...cfServers];
+        cfTurnCache = { expiresAt: Date.now() + 60 * 60 * 1000, iceServers: merged };
+        return { iceServers: merged, turnConfigured: true, source: 'cloudflare-turn' };
+      }
+    } catch (err) {
+      console.error('[TURN] Lỗi gọi Cloudflare TURN API:', err.message);
+    }
+  }
+
+  // Cách 2: Metered Dynamic TURN API
   // Đặt METERED_DOMAIN (vd: myapp.metered.live) và METERED_API_KEY trong biến môi trường
   const meteredDomain = (process.env.METERED_DOMAIN || '').trim().replace(/^https?:\/\//, '').replace(/\/+$/, '');
   const meteredApiKey = (process.env.METERED_API_KEY || '').trim();
@@ -85,7 +132,7 @@ async function getIceConfig() {
     }
     try {
       const apiUrl = `https://${meteredDomain}/api/v1/turn/credentials?apiKey=${encodeURIComponent(meteredApiKey)}`;
-      const remoteServers = await fetchJson(apiUrl);
+      const remoteServers = await requestJson(apiUrl);
       if (Array.isArray(remoteServers) && remoteServers.length > 0) {
         const merged = [...DEFAULT_STUN_SERVERS, ...remoteServers];
         meteredCache = { expiresAt: Date.now() + 10 * 60 * 1000, iceServers: merged };
@@ -96,7 +143,7 @@ async function getIceConfig() {
     }
   }
 
-  // Cách 2: Static TURN credentials (Metered / Twilio / Coturn tự host)
+  // Cách 3: Static TURN credentials (Metered / Twilio / Coturn tự host)
   const turnUser = (process.env.TURN_USER || '').trim();
   const turnPass = (process.env.TURN_PASS || '').trim();
   if (turnUser && turnPass) {
@@ -304,8 +351,10 @@ io.on('connection', (socket) => {
 
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
-  const hasDynamic = Boolean(process.env.METERED_DOMAIN && process.env.METERED_API_KEY);
+  const hasCf = Boolean(process.env.CF_TURN_KEY_ID && process.env.CF_TURN_API_TOKEN);
+  const hasMetered = Boolean(process.env.METERED_DOMAIN && process.env.METERED_API_KEY);
   const hasStatic = Boolean(process.env.TURN_USER && process.env.TURN_PASS);
+  const turnMode = hasCf ? 'Cloudflare TURN (1 TB/tháng)' : (hasMetered ? 'Metered Dynamic API' : (hasStatic ? 'Static ENV' : 'Chưa cấu hình (chỉ dùng STUN)'));
   console.log(`Server VietMeet đang chạy tại: http://localhost:${PORT}`);
-  console.log(`[TURN] Trạng thái: ${hasDynamic ? 'Metered Dynamic API' : (hasStatic ? 'Static ENV' : 'Chưa cấu hình (chỉ dùng STUN)')}`);
+  console.log(`[TURN] Trạng thái: ${turnMode}`);
 });

@@ -24,12 +24,15 @@ Mở trình duyệt tại `http://localhost:3000`.
 Khi 2 người ở khác Wi-Fi hoặc dùng 4G/5G (khác NAT), WebRTC **bắt buộc** cần máy chủ TURN để truyền âm thanh/hình ảnh ổn định.
 
 ### Khi deploy lên Render / Railway / Fly.io
-Vào mục **Environment Variables** của dịch vụ và thêm **1 trong 2 cách**:
+Vào mục **Environment Variables** của dịch vụ và thêm **1 trong 3 cách** (server ưu tiên theo thứ tự):
 
-1. **Cách 1 (Khuyên dùng — Metered Dynamic API):**
+1. **Cách 1 (Khuyên dùng nhất — Cloudflare Realtime TURN, miễn phí 1.000 GB/tháng):**
+   - `CF_TURN_KEY_ID` = `<TURN Token ID>`
+   - `CF_TURN_API_TOKEN` = `<API Token>`
+2. **Cách 2 (Metered Dynamic API):**
    - `METERED_DOMAIN` = `<ten-app>.metered.live`
    - `METERED_API_KEY` = `<api-key-của-bạn>`
-2. **Cách 2 (Static TURN credentials):**
+3. **Cách 3 (Static TURN credentials):**
    - `TURN_USER` = `<username>`
    - `TURN_PASS` = `<credential>`
    - (Tùy chọn) `TURN_URLS` = danh sách URL ngăn cách bởi dấu phẩy.
