@@ -26,9 +26,8 @@
       animation: floatUp 2.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
     }
     .speaking-ring {
-      box-shadow: 0 0 0 2.5px #3b82f6, 0 0 18px rgba(59, 130, 246, 0.45);
+      box-shadow: 0 0 0 3px #10b981, 0 0 20px rgba(16, 185, 129, 0.55);
     }
-    /* Ẩn thanh cuộn nhưng vẫn vuốt mượt trên mobile */
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
   </style>
@@ -53,6 +52,9 @@
           </button>
           <button id="lobbyCamBtn" onclick="toggleLobbyCam()" class="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition">
             <i data-lucide="video" class="w-5 h-5 text-white"></i>
+          </button>
+          <button onclick="openSettingsModal()" class="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition" title="Cài đặt Micro, Loa & Camera">
+            <i data-lucide="settings" class="w-5 h-5 text-blue-400"></i>
           </button>
         </div>
       </div>
@@ -85,7 +87,7 @@
         </div>
       </div>
 
-      <button onclick="joinMeeting()" class="w-full py-3 sm:py-3.5 bg-blue-600 hover:bg-blue-500 active:scale-[0.99] text-white font-semibold rounded-xl shadow-lg shadow-blue-600/25 transition flex items-center justify-center gap-2 mt-1">
+      <button id="joinBtn" onclick="joinMeeting()" class="w-full py-3 sm:py-3.5 bg-blue-600 hover:bg-blue-500 active:scale-[0.99] text-white font-semibold rounded-xl shadow-lg shadow-blue-600/25 transition flex items-center justify-center gap-2 mt-1">
         <span>Tham gia ngay</span>
         <i data-lucide="arrow-right" class="w-4 h-4"></i>
       </button>
@@ -94,7 +96,6 @@
 
   <!-- MÀN HÌNH 2: PHÒNG HỌP CHÍNH -->
   <div id="meetingScreen" class="hidden flex-1 flex flex-col h-full overflow-hidden">
-    <!-- Thanh tiêu đề gọn gàng trên cả Mobile & Desktop -->
     <header class="h-14 px-3 sm:px-5 bg-[#16191f] border-b border-gray-800/80 flex items-center justify-between gap-2 shrink-0">
       <div class="flex items-center gap-2 min-w-0">
         <div class="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-blue-600 flex items-center justify-center font-bold text-white shrink-0 text-sm">V</div>
@@ -113,10 +114,14 @@
       </div>
     </header>
 
-    <!-- Khu vực trung tâm: Xếp dọc trên Mobile (flex-col), Xếp ngang trên PC (lg:flex-row) -->
+    <!-- Banner mở khóa âm thanh nếu trình duyệt di động chặn autoplay -->
+    <div id="unlockAudioBanner" onclick="unlockAllRemoteAudio()" class="hidden bg-amber-500 text-gray-950 text-xs sm:text-sm font-semibold py-2 px-4 text-center cursor-pointer flex items-center justify-center gap-2">
+      <i data-lucide="volume-2" class="w-4 h-4"></i>
+      <span>Trình duyệt đang tạm khóa loa — Chạm vào đây để bật âm thanh cuộc gọi!</span>
+    </div>
+
     <div class="flex-1 flex overflow-hidden relative">
       <main id="videoStage" class="flex-1 p-2.5 sm:p-4 flex flex-col lg:flex-row gap-2.5 sm:gap-4 overflow-hidden relative">
-        <!-- Khung trình chiếu chia sẻ màn hình -->
         <div id="stageContainer" class="hidden w-full h-[55%] lg:h-full lg:flex-1 bg-[#181b20] rounded-2xl border border-gray-800 relative overflow-hidden flex items-center justify-center shrink-0">
           <video id="stageVideo" autoplay playsinline muted class="w-full h-full object-contain bg-black"></video>
           <div class="absolute top-2.5 left-2.5 bg-gray-900/85 backdrop-blur-md px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-medium text-blue-300 flex items-center gap-1.5 border border-gray-700/60 max-w-[75%] truncate">
@@ -128,12 +133,10 @@
           </button>
         </div>
 
-        <!-- Lưới Video người tham gia -->
         <div id="videoGrid" class="flex-1 grid gap-2.5 sm:gap-3 auto-rows-fr overflow-y-auto no-scrollbar"></div>
         <div id="reactionLayer" class="pointer-events-none absolute inset-0 overflow-hidden z-30"></div>
       </main>
 
-      <!-- Bảng Chat & Thành viên (Full màn hình trên Mobile, Sidebar trên Desktop) -->
       <aside id="sidePanel" class="hidden fixed inset-0 sm:static sm:inset-auto w-full sm:w-96 bg-[#16191f] sm:border-l border-gray-800 flex flex-col shrink-0 z-40">
         <div class="h-14 sm:h-12 px-4 border-b border-gray-800 flex items-center justify-between bg-[#16191f]">
           <div class="flex gap-1 bg-gray-900 p-1 rounded-lg">
@@ -168,52 +171,68 @@
       </aside>
     </div>
 
-    <!-- Thanh điều khiển dưới cùng: Tất cả nút đều nằm gọn trong màn hình điện thoại -->
-    <footer class="h-16 sm:h-20 px-2 sm:px-4 bg-[#16191f] border-t border-gray-800/80 flex items-center justify-between shrink-0 z-20">
+    <footer class="h-16 sm:h-20 px-3 sm:px-4 bg-[#16191f] border-t border-gray-800/80 flex items-center justify-between shrink-0 z-20">
       <div class="hidden lg:flex items-center gap-2 text-xs text-gray-400 w-56">
         <span id="connDot" class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
         <span id="connStatusText">Đang kết nối máy chủ...</span>
       </div>
 
-      <div class="flex items-center justify-center gap-1.5 sm:gap-3 w-full lg:w-auto">
-        <button id="micBtn" onclick="toggleMic()" class="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition shrink-0" title="Bật/Tắt Micro">
-          <i data-lucide="mic" class="w-4 h-4 sm:w-5 sm:h-5 text-white"></i>
+      <div class="flex items-center justify-center gap-3 sm:gap-2.5 w-full lg:w-auto">
+        <!-- 3 nút chính luôn hiện -->
+        <button id="micBtn" onclick="toggleMic()" class="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition shrink-0" title="Bật/Tắt Micro">
+          <i data-lucide="mic" class="w-5 h-5 text-white"></i>
         </button>
 
-        <button id="camBtn" onclick="toggleCam()" class="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition shrink-0" title="Bật/Tắt Camera">
-          <i data-lucide="video" class="w-4 h-4 sm:w-5 sm:h-5 text-white"></i>
+        <button id="speakerBtn" onclick="toggleSpeaker()" class="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition shrink-0" title="Bật/Tắt Loa phòng họp">
+          <i data-lucide="volume-2" class="w-5 h-5 text-emerald-400"></i>
         </button>
 
-        <button id="screenBtn" onclick="toggleScreenShare()" class="w-10 h-10 sm:w-auto sm:h-12 sm:px-4 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center gap-2 transition text-sm font-medium shrink-0" title="Chia sẻ màn hình">
-          <i data-lucide="monitor-up" class="w-4 h-4 sm:w-5 sm:h-5 text-blue-400"></i>
-          <span class="hidden sm:inline">Chia sẻ màn hình</span>
+        <button id="camBtn" onclick="toggleCam()" class="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition shrink-0" title="Bật/Tắt Camera">
+          <i data-lucide="video" class="w-5 h-5 text-white"></i>
         </button>
 
-        <div class="relative shrink-0">
-          <button onclick="toggleReactionMenu()" class="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition" title="Thả cảm xúc">
-            <i data-lucide="smile" class="w-4 h-4 sm:w-5 sm:h-5 text-amber-400"></i>
+        <!-- Nhóm nút phụ: Hiện thẳng hàng trên PC, gom vào menu nổi trên điện thoại -->
+        <div id="moreMenu" class="hidden sm:flex items-center gap-2.5 fixed sm:static bottom-20 left-1/2 -translate-x-1/2 sm:translate-x-0 bg-gray-900/95 sm:bg-transparent border border-gray-700 sm:border-0 px-3.5 py-2.5 sm:p-0 rounded-2xl sm:rounded-none shadow-2xl sm:shadow-none z-50">
+          <button id="screenBtn" onclick="toggleScreenShare(); closeMoreMenu()" class="w-11 h-11 sm:w-auto sm:h-12 sm:px-4 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center gap-2 transition text-sm font-medium shrink-0" title="Chia sẻ màn hình">
+            <i data-lucide="monitor-up" class="w-5 h-5 text-blue-400"></i>
+            <span class="hidden sm:inline">Chia sẻ màn hình</span>
           </button>
-          <div id="reactionMenu" class="hidden absolute bottom-14 left-1/2 -translate-x-1/2 bg-gray-900 border border-gray-700 rounded-full px-3 py-1.5 flex items-center gap-2 shadow-2xl z-50">
-            <button onclick="emitReaction('👍')" class="hover:scale-125 transition text-xl">👍</button>
-            <button onclick="emitReaction('❤️')" class="hover:scale-125 transition text-xl">❤️</button>
-            <button onclick="emitReaction('👏')" class="hover:scale-125 transition text-xl">👏</button>
-            <button onclick="emitReaction('😂')" class="hover:scale-125 transition text-xl">😂</button>
-            <button onclick="emitReaction('🎉')" class="hover:scale-125 transition text-xl">🎉</button>
+
+          <div class="relative shrink-0">
+            <button onclick="toggleReactionMenu()" class="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition" title="Thả cảm xúc">
+              <i data-lucide="smile" class="w-5 h-5 text-amber-400"></i>
+            </button>
+            <div id="reactionMenu" class="hidden absolute bottom-14 left-1/2 -translate-x-1/2 bg-gray-900 border border-gray-700 rounded-full px-3 py-1.5 flex items-center gap-2 shadow-2xl z-50">
+              <button onclick="emitReaction('👍'); closeMoreMenu()" class="hover:scale-125 transition text-xl">👍</button>
+              <button onclick="emitReaction('❤️'); closeMoreMenu()" class="hover:scale-125 transition text-xl">❤️</button>
+              <button onclick="emitReaction('👏'); closeMoreMenu()" class="hover:scale-125 transition text-xl">👏</button>
+              <button onclick="emitReaction('😂'); closeMoreMenu()" class="hover:scale-125 transition text-xl">😂</button>
+              <button onclick="emitReaction('🎉'); closeMoreMenu()" class="hover:scale-125 transition text-xl">🎉</button>
+            </div>
           </div>
+
+          <button id="handBtn" onclick="toggleHand(); closeMoreMenu()" class="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition shrink-0" title="Giơ tay phát biểu">
+            <i data-lucide="hand" class="w-5 h-5 text-gray-200"></i>
+          </button>
+
+          <button onclick="openSideTab('chat'); closeMoreMenu()" class="relative w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition shrink-0" title="Tin nhắn & Gửi ảnh">
+            <i data-lucide="message-square" class="w-5 h-5 text-gray-200"></i>
+            <span id="unreadBadge" class="hidden absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-blue-500"></span>
+          </button>
+
+          <button onclick="openSettingsModal(); closeMoreMenu()" class="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition shrink-0" title="Cài đặt Micro, Loa & Camera">
+            <i data-lucide="settings" class="w-5 h-5 text-blue-400"></i>
+          </button>
         </div>
 
-        <button id="handBtn" onclick="toggleHand()" class="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition shrink-0" title="Giơ tay phát biểu">
-          <i data-lucide="hand" class="w-4 h-4 sm:w-5 sm:h-5 text-gray-200"></i>
+        <!-- Nút Thêm (⋮) chỉ hiện trên điện thoại -->
+        <button onclick="toggleMoreMenu()" class="sm:hidden w-11 h-11 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition shrink-0" title="Thêm tùy chọn">
+          <i data-lucide="more-vertical" class="w-5 h-5 text-gray-200"></i>
         </button>
 
-        <!-- Nút Chat hiển thị ngay trên thanh công cụ cho cả Mobile & Desktop -->
-        <button onclick="openSideTab('chat')" class="relative w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition shrink-0" title="Tin nhắn & Gửi ảnh">
-          <i data-lucide="message-square" class="w-4 h-4 sm:w-5 sm:h-5 text-gray-200"></i>
-          <span id="unreadBadge" class="hidden absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-blue-500"></span>
-        </button>
-
-        <button onclick="leaveMeeting()" class="w-10 h-10 sm:w-auto sm:h-12 sm:px-5 rounded-full bg-red-600 hover:bg-red-500 text-white font-semibold flex items-center justify-center gap-2 transition shadow-lg shadow-red-600/20 shrink-0" title="Rời phòng">
-          <i data-lucide="phone-off" class="w-4 h-4 sm:w-5 sm:h-5"></i>
+        <!-- Nút Rời phòng -->
+        <button onclick="leaveMeeting()" class="w-11 h-11 sm:w-auto sm:h-12 sm:px-5 rounded-full bg-red-600 hover:bg-red-500 text-white font-semibold flex items-center justify-center gap-2 transition shadow-lg shadow-red-600/20 shrink-0" title="Rời phòng">
+          <i data-lucide="phone-off" class="w-5 h-5"></i>
           <span class="hidden sm:inline">Rời phòng</span>
         </button>
       </div>
@@ -226,50 +245,125 @@
     </footer>
   </div>
 
+  <!-- MODAL CÀI ĐẶT MICRO, LOA & CAMERA -->
+  <div id="settingsModal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-[#181b20] border border-gray-700 rounded-2xl w-full max-w-md p-5 sm:p-6 shadow-2xl flex flex-col gap-4 my-auto">
+      <div class="flex items-center justify-between border-b border-gray-800 pb-3">
+        <div class="flex items-center gap-2 font-semibold text-white">
+          <i data-lucide="sliders" class="w-5 h-5 text-blue-400"></i>
+          <span>Cài đặt Âm thanh & Hình ảnh</span>
+        </div>
+        <button onclick="closeSettingsModal()" class="p-1.5 hover:bg-gray-800 rounded-lg text-gray-400">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div>
+        <div class="flex items-center justify-between mb-1.5">
+          <label class="text-xs font-medium text-gray-300 uppercase tracking-wider">1. Micro thu âm (Đầu vào)</label>
+          <button onclick="refreshMediaDevices()" class="text-xs text-blue-400 hover:underline flex items-center gap-1">
+            <i data-lucide="refresh-cw" class="w-3 h-3"></i> Làm mới
+          </button>
+        </div>
+        <select id="micSelect" onchange="changeMicrophone(this.value)" class="w-full bg-[#111317] border border-gray-700 focus:border-blue-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none">
+          <option value="">Đang quét danh sách Micro...</option>
+        </select>
+
+        <div class="mt-2.5 bg-[#111317] p-3 rounded-xl border border-gray-800">
+          <div class="flex items-center justify-between text-xs text-gray-400 mb-1.5">
+            <span>Tín hiệu Micro (Nói thử để xem sóng nhảy):</span>
+            <span id="micLevelPercent" class="font-mono text-emerald-400">0%</span>
+          </div>
+          <div class="w-full h-2.5 bg-gray-800 rounded-full overflow-hidden">
+            <div id="micLevelBar" class="h-full bg-gradient-to-r from-emerald-500 to-blue-500 transition-all duration-75" style="width: 0%"></div>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="flex items-center justify-between mb-1.5">
+          <label class="text-xs font-medium text-gray-300 uppercase tracking-wider">2. Loa / Tai nghe phát (Đầu ra)</label>
+          <button onclick="testSpeakerSound()" class="text-xs bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 px-2.5 py-1 rounded-lg flex items-center gap-1 transition">
+            <i data-lucide="volume-2" class="w-3.5 h-3.5"></i> Nghe thử loa
+          </button>
+        </div>
+        <select id="speakerSelect" onchange="changeSpeaker(this.value)" class="w-full bg-[#111317] border border-gray-700 focus:border-blue-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none">
+          <option value="">Mặc định của hệ thống (Default)</option>
+        </select>
+        <p id="speakerNote" class="text-[11px] text-gray-500 mt-1">Chọn đúng loa hoặc tai nghe bạn muốn nghe tiếng từ phòng họp.</p>
+      </div>
+
+      <div>
+        <label class="block text-xs font-medium text-gray-300 uppercase tracking-wider mb-1.5">3. Camera</label>
+        <select id="camSelect" onchange="changeCamera(this.value)" class="w-full bg-[#111317] border border-gray-700 focus:border-blue-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none">
+          <option value="">Đang quét danh sách Camera...</option>
+        </select>
+      </div>
+
+      <div id="debugAudioStatus" class="text-[11px] font-mono bg-gray-900/90 border border-gray-800 p-2.5 rounded-xl text-gray-400 break-words">
+        Chưa vào phòng
+      </div>
+
+      <button onclick="closeSettingsModal()" class="w-full py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-semibold rounded-xl transition">
+        Xong
+      </button>
+    </div>
+  </div>
+
   <!-- Modal xem ảnh phóng to -->
   <div id="imageLightbox" onclick="closeLightbox()" class="hidden fixed inset-0 bg-black/90 backdrop-blur-sm z-50 flex items-center justify-center p-4 cursor-zoom-out">
     <img id="lightboxImg" src="" class="max-w-full max-h-full rounded-xl shadow-2xl object-contain" />
   </div>
 
-  <div id="remoteAudioContainer" class="hidden"></div>
+  <div id="remoteAudioContainer" class="fixed bottom-0 right-0 w-1 h-1 opacity-0 pointer-events-none overflow-hidden"></div>
   <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 bg-gray-900/95 border border-gray-700 text-white text-xs sm:text-sm px-4 py-2 rounded-xl shadow-2xl opacity-0 pointer-events-none transition-opacity duration-300 z-50 text-center max-w-[90vw]"></div>
 
   <script>
+    // Nếu CDN icon bị chặn thì trang vẫn chạy (chỉ mất icon)
+    if (!window.lucide) window.lucide = { createIcons() {} };
     lucide.createIcons();
+
+    // =========================================================================
+    // DÁN USERNAME VÀ CREDENTIAL (PASSWORD) METERED CỦA BẠN VÀO 2 DÒNG DƯỚI ĐÂY
+    // =========================================================================
+    const TURN_USER = '00f5f5515e9bdaa60edc5201';
+    const TURN_PASS = 'FUjQXFYfQu9pzvEM';
+    // Chỉ thêm máy chủ TURN khi bạn đã dán thông tin thật (tránh lỗi ICE khi còn chữ mẫu).
+    const TURN_READY = !/DÁN_/.test(TURN_USER + TURN_PASS);
 
     const RTC_CONFIG = {
       iceServers: [
         { urls: 'stun:stun.l.google.com:19302' },
-        { urls: 'stun:stun1.l.google.com:19302' },
-        { urls: 'stun:stun.cloudflare.com:3478' },
-        {
-          urls: 'turn:openrelay.metered.ca:80',
-          username: 'openrelayproject',
-          credential: 'openrelayproject'
-        },
-        {
-          urls: 'turn:openrelay.metered.ca:443',
-          username: 'openrelayproject',
-          credential: 'openrelayproject'
-        },
-        {
-          urls: 'turn:openrelay.metered.ca:443?transport=tcp',
-          username: 'openrelayproject',
-          credential: 'openrelayproject'
-        },
-        {
-          urls: 'turn:a.relay.metered.ca:80',
-          username: 'e8dd65b92f62d3e365b90000',
-          credential: 'uWdWNmkhvyqTEAcO'
-        },
-        {
-          urls: 'turn:a.relay.metered.ca:443?transport=tcp',
-          username: 'e8dd65b92f62d3e365b90000',
-          credential: 'uWdWNmkhvyqTEAcO'
-        }
+        { urls: 'stun:stun.relay.metered.ca:80' },
+        ...(TURN_READY ? [
+          { urls: 'turn:global.relay.metered.ca:80', username: TURN_USER, credential: TURN_PASS },
+          { urls: 'turn:global.relay.metered.ca:80?transport=tcp', username: TURN_USER, credential: TURN_PASS },
+          { urls: 'turn:global.relay.metered.ca:443', username: TURN_USER, credential: TURN_PASS },
+          { urls: 'turns:global.relay.metered.ca:443?transport=tcp', username: TURN_USER, credential: TURN_PASS }
+        ] : [])
       ],
       iceCandidatePoolSize: 10
     };
+
+    const MAX_NAME_LEN = 30;
+    const MAX_IMAGE_CHARS = 600000;   // giữ dưới giới hạn 1 MB mặc định của socket.io
+    const SAFE_IMAGE_RE = /^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+\/=]+$/;
+
+    function cleanName(n) {
+      return String(n ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, MAX_NAME_LEN) || 'Thành viên';
+    }
+
+    function safeGet(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
+
+    function getAudioConstraints(deviceId = '') {
+      const base = {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true
+      };
+      if (deviceId) base.deviceId = { exact: deviceId };
+      return base;
+    }
 
     function createDummyVideoTrack() {
       const canvas = document.createElement('canvas');
@@ -278,8 +372,46 @@
       const ctx = canvas.getContext('2d');
       ctx.fillStyle = '#000000';
       ctx.fillRect(0, 0, 16, 16);
-      const stream = canvas.captureStream(1);
-      return stream.getVideoTracks()[0];
+      return canvas.captureStream(1).getVideoTracks()[0];
+    }
+
+    function createDummyAudioTrack() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        gain.gain.value = 0; // hoàn toàn im lặng nhưng luôn giữ SSRC audio sống cho WebRTC
+        const dst = ctx.createMediaStreamDestination();
+        osc.connect(gain);
+        gain.connect(dst);
+        osc.start();
+        state.dummyAudioCtx = ctx;
+        return dst.stream.getAudioTracks()[0] || null;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function unlockAudioContexts() {
+      try {
+        if (state.dummyAudioCtx && state.dummyAudioCtx.state === 'suspended') {
+          state.dummyAudioCtx.resume().catch(() => {});
+        }
+        if (state.analyzerCtx && state.analyzerCtx.state === 'suspended') {
+          state.analyzerCtx.resume().catch(() => {});
+        }
+      } catch (e) {}
+    }
+
+    function playRemoteAudio(audioEl) {
+      if (!audioEl || !state.speakerOn) return;
+      audioEl.muted = false;
+      const p = audioEl.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {
+          document.getElementById('unlockAudioBanner').classList.remove('hidden');
+        });
+      }
     }
 
     const state = {
@@ -287,16 +419,24 @@
       roomId: '',
       myName: '',
       micOn: false,
+      speakerOn: true,
       camOn: false,
+      selectedMicId: safeGet('vietmeet_mic_id'),
+      selectedSpeakerId: safeGet('vietmeet_speaker_id'),
+      selectedCamId: safeGet('vietmeet_cam_id'),
       isSharingScreen: false,
       handRaised: false,
       audioTrack: null,
+      dummyAudioTrack: null,
+      dummyAudioCtx: null,
       videoTrack: null,
       dummyVideoTrack: null,
       screenTrack: null,
+      turnError: '',
       localPreviewStream: new MediaStream(),
       screenPreviewStream: null,
       peers: {},
+      pendingCandidates: {},
       audioSenders: {},
       videoSenders: {},
       remoteStreams: {},
@@ -304,21 +444,35 @@
       activeScreenUserId: null,
       activeSideTab: null,
       secondsElapsed: 0,
-      timerInterval: null
+      timerInterval: null,
+      analyzerCtx: null,
+      analyzerInterval: null,
+      joinedOnce: false,
+      cardCache: {}
     };
 
     window.addEventListener('DOMContentLoaded', async () => {
       const urlParams = new URLSearchParams(window.location.search);
       const roomFromUrl = urlParams.get('room');
-      const generatedRoom = roomFromUrl || `${randStr(3)}-${randStr(4)}-${randStr(3)}`;
-      document.getElementById('roomCodeInput').value = generatedRoom;
-
-      const savedName = localStorage.getItem('vietmeet_name') || 'Thành viên';
-      document.getElementById('userNameInput').value = savedName;
+      document.getElementById('roomCodeInput').value = roomFromUrl || `${randStr(3)}-${randStr(4)}-${randStr(3)}`;
+      document.getElementById('userNameInput').value = cleanName(safeGet('vietmeet_name'));
       updateInitials();
 
       state.dummyVideoTrack = createDummyVideoTrack();
+      state.dummyAudioTrack = createDummyAudioTrack();
       await initLocalDevices();
+      await refreshMediaDevices();
+
+      setInterval(() => {
+        if (!document.getElementById('settingsModal').classList.contains('hidden')) {
+          updateDebugStatus();
+        }
+        if (state.speakerOn) {
+          document.querySelectorAll('#remoteAudioContainer audio').forEach(el => {
+            if (el.paused && el.srcObject) playRemoteAudio(el);
+          });
+        }
+      }, 1500);
     });
 
     function randStr(len) {
@@ -344,96 +498,336 @@
       showToast('Đã sao chép link mời! Nên mở bằng Chrome/Safari.');
     }
 
+    async function refreshMediaDevices() {
+      if (!navigator.mediaDevices?.enumerateDevices) return;
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const micSelect = document.getElementById('micSelect');
+        const speakerSelect = document.getElementById('speakerSelect');
+        const camSelect = document.getElementById('camSelect');
+
+        const mics = devices.filter(d => d.kind === 'audioinput');
+        const speakers = devices.filter(d => d.kind === 'audiooutput');
+        const cams = devices.filter(d => d.kind === 'videoinput');
+
+        micSelect.innerHTML = mics.length ? '' : '<option value="">Không tìm thấy Micro nào</option>';
+        mics.forEach((m, i) => {
+          const opt = document.createElement('option');
+          opt.value = m.deviceId;
+          opt.textContent = m.label || `Micro ${i + 1}`;
+          if ((state.audioTrack && state.audioTrack.getSettings().deviceId === m.deviceId) || state.selectedMicId === m.deviceId) {
+            opt.selected = true;
+          }
+          micSelect.appendChild(opt);
+        });
+
+        speakerSelect.innerHTML = speakers.length ? '' : '<option value="">Loa mặc định của thiết bị</option>';
+        speakers.forEach((s, i) => {
+          const opt = document.createElement('option');
+          opt.value = s.deviceId;
+          opt.textContent = s.label || `Loa / Tai nghe ${i + 1}`;
+          if (state.selectedSpeakerId === s.deviceId) opt.selected = true;
+          speakerSelect.appendChild(opt);
+        });
+
+        camSelect.innerHTML = cams.length ? '' : '<option value="">Không tìm thấy Camera nào</option>';
+        cams.forEach((c, i) => {
+          const opt = document.createElement('option');
+          opt.value = c.deviceId;
+          opt.textContent = c.label || `Camera ${i + 1}`;
+          if ((state.videoTrack && state.videoTrack.getSettings().deviceId === c.deviceId) || state.selectedCamId === c.deviceId) {
+            opt.selected = true;
+          }
+          camSelect.appendChild(opt);
+        });
+      } catch (e) {}
+    }
+
+    function openSettingsModal() {
+      document.getElementById('settingsModal').classList.remove('hidden');
+      refreshMediaDevices();
+      updateDebugStatus();
+      if (state.audioTrack) setupLocalAudioAnalyzer();
+    }
+
+    function closeSettingsModal() {
+      document.getElementById('settingsModal').classList.add('hidden');
+    }
+
+    async function updateDebugStatus() {
+      const el = document.getElementById('debugAudioStatus');
+      if (!el) return;
+      const trackLabel = state.audioTrack ? `${state.audioTrack.label} (${state.audioTrack.readyState})` : 'Chưa bật';
+      let sentKB = 0;
+      let recvKB = 0;
+      const peerSummaries = [];
+      for (const pc of Object.values(state.peers)) {
+        let pairType = '';
+        try {
+          const stats = await pc.getStats();
+          const candidates = {};
+          stats.forEach(r => {
+            if (r.type === 'local-candidate' || r.type === 'remote-candidate') candidates[r.id] = r;
+          });
+          stats.forEach(r => {
+            if (r.type === 'outbound-rtp' && r.kind === 'audio') sentKB += Math.round((r.bytesSent || 0) / 1024);
+            if (r.type === 'inbound-rtp' && r.kind === 'audio') recvKB += Math.round((r.bytesReceived || 0) / 1024);
+            if (r.type === 'candidate-pair' && (r.selected || r.state === 'succeeded')) {
+              const lc = candidates[r.localCandidateId];
+              const rc = candidates[r.remoteCandidateId];
+              if (lc && rc) pairType = `${lc.candidateType}↔${rc.candidateType}`;
+            }
+          });
+        } catch (e) {}
+        peerSummaries.push(`${pc.iceConnectionState}${pairType ? `(${pairType})` : ''}`);
+      }
+      const iceInfo = peerSummaries.length ? peerSummaries.join(', ') : 'Chưa có peer';
+      const turnInfo = state.turnError ? ` | TURN lỗi: ${state.turnError}` : '';
+      el.textContent = `Mic: ${trackLabel} | Gửi đi: ${sentKB} KB | Nhận về: ${recvKB} KB | ICE: ${iceInfo}${turnInfo}`;
+    }
+
+    async function applySpeakerToElement(audioEl) {
+      if (!audioEl || !state.selectedSpeakerId || typeof audioEl.setSinkId !== 'function') return;
+      try { await audioEl.setSinkId(state.selectedSpeakerId); } catch (e) {}
+    }
+
+    async function changeSpeaker(deviceId) {
+      state.selectedSpeakerId = deviceId;
+      try { localStorage.setItem('vietmeet_speaker_id', deviceId); } catch (e) {}
+      for (const el of document.querySelectorAll('#remoteAudioContainer audio')) {
+        await applySpeakerToElement(el);
+        el.play().catch(() => {});
+      }
+      showToast('Đã chuyển cổng phát âm thanh');
+    }
+
+    async function testSpeakerSound() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        if (ctx.state === 'suspended') await ctx.resume();
+        if (state.selectedSpeakerId && typeof ctx.setSinkId === 'function') {
+          await ctx.setSinkId(state.selectedSpeakerId).catch(() => {});
+        }
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(587.33, ctx.currentTime);
+        osc.frequency.setValueAtTime(880, ctx.currentTime + 0.15);
+        gain.gain.setValueAtTime(0.25, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.5);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.5);
+        setTimeout(() => ctx.close().catch(() => {}), 600);
+        unlockAllRemoteAudio();
+        showToast('Đang phát tiếng chuông thử!');
+      } catch (e) {}
+    }
+
+    function unlockAllRemoteAudio() {
+      document.getElementById('unlockAudioBanner').classList.add('hidden');
+      unlockAudioContexts();
+      document.querySelectorAll('#remoteAudioContainer audio').forEach(el => {
+        el.muted = !state.speakerOn;
+        if (state.speakerOn) playRemoteAudio(el);
+      });
+    }
+
+    function toggleSpeaker() {
+      state.speakerOn = !state.speakerOn;
+      document.querySelectorAll('#remoteAudioContainer audio').forEach(el => {
+        el.muted = !state.speakerOn;
+        if (state.speakerOn) el.play().catch(() => {});
+      });
+      updateControlButtons();
+      showToast(state.speakerOn ? 'Đã bật loa phòng họp' : 'Đã tắt tiếng loa phòng họp');
+    }
+
+
+    // ---- Micro: mở track mới, nếu thiết bị bị khóa (exclusive) thì nhả track cũ rồi thử lại ----
+    async function startLocalAudio(deviceId) {
+      let aStream;
+      try {
+        aStream = await navigator.mediaDevices.getUserMedia({ audio: getAudioConstraints(deviceId) });
+      } catch (e) {
+        // Một số thiết bị Bluetooth / di động khóa mic nếu mở 2 luồng song song -> dừng track cũ rồi thử lại
+        if (state.audioTrack) {
+          state.audioTrack.onended = null;
+          state.audioTrack.stop();
+          state.audioTrack = null;
+        }
+        try {
+          aStream = await navigator.mediaDevices.getUserMedia({ audio: getAudioConstraints(deviceId) });
+        } catch (e2) {
+          if (!deviceId) throw e2;
+          aStream = await navigator.mediaDevices.getUserMedia({ audio: getAudioConstraints() });   // id cũ không còn -> dùng mặc định
+        }
+      }
+      const track = aStream.getAudioTracks()[0];
+      if (state.audioTrack && state.audioTrack !== track) {
+        state.audioTrack.onended = null;
+        state.audioTrack.stop();
+      }
+      state.audioTrack = track;
+      state.micOn = true;
+      track.onended = () => {
+        if (state.audioTrack === track) { stopLocalAudio(); afterAudioChange(); showToast('Micro đã bị ngắt kết nối.'); }
+      };
+    }
+
+    function stopLocalAudio() {
+      if (state.audioTrack) { state.audioTrack.onended = null; state.audioTrack.stop(); }
+      state.audioTrack = null;
+      state.micOn = false;
+    }
+
+    function getActiveOutgoingAudioTrack() {
+      if (state.micOn && state.audioTrack && state.audioTrack.readyState === 'live') return state.audioTrack;
+      if (!state.dummyAudioTrack || state.dummyAudioTrack.readyState !== 'live') {
+        state.dummyAudioTrack = createDummyAudioTrack();
+      }
+      return state.dummyAudioTrack;
+    }
+
+    async function afterAudioChange() {
+      const targetAudioTrack = getActiveOutgoingAudioTrack();
+      for (const sender of Object.values(state.audioSenders)) {
+        try { if (sender && sender.track !== targetAudioTrack) await sender.replaceTrack(targetAudioTrack); } catch (e) {}
+      }
+      const me = state.socket && state.participants[state.socket.id];
+      if (me) {
+        me.audio = state.micOn;
+        state.socket.emit('update-state', { audio: state.micOn });
+        updateControlButtons();
+        renderParticipants();
+      }
+      updateLobbyButtons();
+      setupLocalAudioAnalyzer();
+      updateDebugStatus();
+    }
+
+    async function changeMicrophone(deviceId) {
+      state.selectedMicId = deviceId;
+      try { localStorage.setItem('vietmeet_mic_id', deviceId); } catch (e) {}
+      try {
+        await startLocalAudio(deviceId);
+        await afterAudioChange();
+        showToast(`Đã chuyển Micro: ${state.audioTrack.label}`);
+      } catch (e) {
+        showToast('Không mở được Micro này (' + e.name + ').');
+      }
+    }
+
+
+
+    // ---- Camera: tắt là dừng hẳn track để đèn camera tắt ----
+    async function startLocalVideo(deviceId) {
+      let vStream;
+      try {
+        vStream = await navigator.mediaDevices.getUserMedia({ video: deviceId ? { deviceId: { exact: deviceId } } : true });
+      } catch (e) {
+        if (!deviceId) throw e;
+        vStream = await navigator.mediaDevices.getUserMedia({ video: true });
+      }
+      const track = vStream.getVideoTracks()[0];
+      if (state.videoTrack) { state.videoTrack.onended = null; state.videoTrack.stop(); }
+      state.videoTrack = track;
+      state.camOn = true;
+      state.localPreviewStream = new MediaStream([track]);
+      track.onended = () => {
+        if (state.videoTrack === track) { stopLocalVideo(); afterVideoChange(); showToast('Camera đã bị ngắt kết nối.'); }
+      };
+    }
+
+    function stopLocalVideo() {
+      if (state.videoTrack) { state.videoTrack.onended = null; state.videoTrack.stop(); }
+      state.videoTrack = null;
+      state.camOn = false;
+      state.localPreviewStream = new MediaStream();
+    }
+
+    function updateLobbyPreview() {
+      const lobbyVideo = document.getElementById('lobbyVideo');
+      lobbyVideo.srcObject = state.camOn ? state.localPreviewStream : null;
+      lobbyVideo.classList.toggle('hidden', !state.camOn);
+      document.getElementById('lobbyAvatar').classList.toggle('hidden', state.camOn);
+    }
+
+    async function afterVideoChange() {
+      if (!state.isSharingScreen) await syncVideoTrackToAllPeers(getActiveOutgoingVideoTrack());
+      const me = state.socket && state.participants[state.socket.id];
+      if (me) {
+        me.video = state.camOn;
+        state.socket.emit('update-state', { video: state.camOn });
+        updateControlButtons();
+        renderParticipants();
+      }
+      updateLobbyButtons();
+      updateLobbyPreview();
+    }
+
+    async function changeCamera(deviceId) {
+      state.selectedCamId = deviceId;
+      try { localStorage.setItem('vietmeet_cam_id', deviceId); } catch (e) {}
+      try {
+        await startLocalVideo(deviceId);
+        await afterVideoChange();
+      } catch (e) {
+        showToast('Không mở được Camera này.');
+      }
+    }
+
+
+
     async function initLocalDevices() {
       const statusText = document.getElementById('lobbyStatusText');
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      if (!navigator.mediaDevices?.getUserMedia) {
         statusText.textContent = 'Trình duyệt không hỗ trợ hoặc chưa chạy HTTPS.';
         updateLobbyButtons();
         return;
       }
 
-      try {
-        const aStream = await navigator.mediaDevices.getUserMedia({
-          audio: {
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true
-          }
-        });
-        state.audioTrack = aStream.getAudioTracks()[0];
-        state.micOn = true;
-      } catch (err) {
-        state.micOn = false;
-      }
+      try { await startLocalAudio(state.selectedMicId); } catch (e) { state.micOn = false; }
+      if (state.micOn) setupLocalAudioAnalyzer();
 
-      try {
-        const vStream = await navigator.mediaDevices.getUserMedia({ video: true });
-        state.videoTrack = vStream.getVideoTracks()[0];
-        state.camOn = true;
-        state.localPreviewStream = new MediaStream([state.videoTrack]);
-        const lobbyVideo = document.getElementById('lobbyVideo');
-        lobbyVideo.srcObject = state.localPreviewStream;
-        lobbyVideo.classList.remove('hidden');
-        document.getElementById('lobbyAvatar').classList.add('hidden');
-      } catch (err) {
-        state.camOn = false;
-      }
+      try { await startLocalVideo(state.selectedCamId); } catch (e) { state.camOn = false; }
+      updateLobbyPreview();
 
       if (state.micOn && !state.camOn) {
-        statusText.textContent = 'Micro đã bật • Không tìm thấy Camera';
+        statusText.textContent = `Micro sẵn sàng: ${state.audioTrack?.label || 'Mặc định'}`;
       } else if (!state.micOn && !state.camOn) {
-        statusText.textContent = 'Chưa bật được Mic/Cam (Kiểm tra quyền trình duyệt)';
+        statusText.textContent = 'Chưa bật được Mic/Cam (Bấm bánh răng bên dưới để chọn thiết bị)';
       }
-
       updateLobbyButtons();
     }
+
+
 
     async function toggleLobbyMic() {
-      if (!state.audioTrack) {
-        try {
-        const aStream = await navigator.mediaDevices.getUserMedia({
-          audio: {
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true
-          }
-        });
-        state.audioTrack = aStream.getAudioTracks()[0];
-        state.micOn = true;
-        } catch (e) {
-          showToast('Lỗi Micro (' + e.name + '): Hãy cấp quyền Micro cho trình duyệt.');
-          return;
-        }
+      if (!state.micOn) {
+        try { await startLocalAudio(state.selectedMicId); setupLocalAudioAnalyzer(); }
+        catch (e) { showToast('Lỗi Micro: Hãy bấm nút Cài đặt để chọn thiết bị.'); return; }
       } else {
-        state.micOn = !state.micOn;
-        state.audioTrack.enabled = state.micOn;
+        stopLocalAudio();
+        setupLocalAudioAnalyzer();
       }
       updateLobbyButtons();
     }
 
+
+
     async function toggleLobbyCam() {
-      if (!state.videoTrack) {
-        try {
-          const vStream = await navigator.mediaDevices.getUserMedia({ video: true });
-          state.videoTrack = vStream.getVideoTracks()[0];
-          state.camOn = true;
-          state.localPreviewStream = new MediaStream([state.videoTrack]);
-          const lobbyVideo = document.getElementById('lobbyVideo');
-          lobbyVideo.srcObject = state.localPreviewStream;
-          lobbyVideo.classList.remove('hidden');
-          document.getElementById('lobbyAvatar').classList.add('hidden');
-        } catch (e) {
-          showToast('Lỗi Camera (' + e.name + '): Không tìm thấy Camera.');
-          return;
-        }
+      if (!state.camOn) {
+        try { await startLocalVideo(state.selectedCamId); }
+        catch (e) { showToast('Không tìm thấy Camera.'); return; }
       } else {
-        state.camOn = !state.camOn;
-        state.videoTrack.enabled = state.camOn;
-        document.getElementById('lobbyVideo').classList.toggle('hidden', !state.camOn);
-        document.getElementById('lobbyAvatar').classList.toggle('hidden', state.camOn);
+        stopLocalVideo();
       }
+      updateLobbyPreview();
       updateLobbyButtons();
     }
+
 
     function updateLobbyButtons() {
       const micBtn = document.getElementById('lobbyMicBtn');
@@ -445,14 +839,29 @@
       lucide.createIcons();
     }
 
-    function joinMeeting() {
-      const name = document.getElementById('userNameInput').value.trim() || 'Thành viên';
-      const room = document.getElementById('roomCodeInput').value.trim() || randStr(8);
+
+    async function joinMeeting() {
+      const joinBtn = document.getElementById('joinBtn');
+      if (joinBtn.disabled) return;
+      joinBtn.disabled = true;
+      joinBtn.classList.add('opacity-60');
+
+      // Mở khóa âm thanh ngay trong sự kiện bấm nút (quan trọng cho Safari/iOS/Mobile)
+      unlockAudioContexts();
+
+      const name = cleanName(document.getElementById('userNameInput').value);
+      const room = document.getElementById('roomCodeInput').value.trim().slice(0, 64) || randStr(8);
 
       state.myName = name;
       state.roomId = room;
-      localStorage.setItem('vietmeet_name', name);
+      try { localStorage.setItem('vietmeet_name', name); } catch (e) {}
       window.history.replaceState({}, '', `?room=${encodeURIComponent(room)}`);
+
+      // Chỉ mở lại Micro nếu chưa có track đang sống (tránh mở trùng làm lỗi mic khi vào phòng)
+      if (state.micOn && (!state.audioTrack || state.audioTrack.readyState !== 'live')) {
+        try { await startLocalAudio(state.selectedMicId); }
+        catch (err) { stopLocalAudio(); }
+      }
 
       document.getElementById('lobbyScreen').classList.add('hidden');
       document.getElementById('meetingScreen').classList.remove('hidden');
@@ -462,159 +871,69 @@
       connectSignalingServer();
     }
 
+
+    // Trạng thái kết nối tổng hợp từ máy chủ + tất cả kết nối P2P
+    function updateConnStatus() {
+      const dot = document.getElementById('connDot');
+      const txt = document.getElementById('connStatusText');
+      const set = (color, text, pulse) => {
+        dot.className = `w-2 h-2 rounded-full bg-${color}-500${pulse ? ' animate-pulse' : ''}`;
+        txt.textContent = text;
+      };
+      if (!state.socket || !state.socket.connected) { set('amber', 'Mất kết nối máy chủ, đang thử lại...', true); return; }
+      const states = Object.values(state.peers).map(pc => pc.iceConnectionState);
+      if (!states.length) set('emerald', 'Đã kết nối phòng họp');
+      else if (states.some(x => x === 'failed')) set('red', 'Đang nối lại P2P...', true);
+      else if (states.some(x => x === 'disconnected')) set('amber', 'Mạng yếu, đang giữ kết nối...', true);
+      else if (states.every(x => x === 'connected' || x === 'completed')) set('emerald', 'WebRTC P2P đã thông tuyến');
+      else set('amber', 'Đang nối P2P...', true);
+    }
+
+    async function restartIce(peerId) {
+      const pc = state.peers[peerId];
+      if (!pc || pc.signalingState !== 'stable' || !state.socket?.connected) return;
+      try {
+        const offer = await pc.createOffer({ iceRestart: true });
+        await pc.setLocalDescription(offer);
+        state.socket.emit('webrtc-offer', { targetId: peerId, sdp: pc.localDescription });
+      } catch (e) {}
+    }
+
+    function closePeer(peerId) {
+      const pc = state.peers[peerId];
+      if (pc) {
+        clearTimeout(pc._dcTimer);
+        clearTimeout(pc._checkTimer);
+        pc.onicecandidate = pc.onicecandidateerror = pc.oniceconnectionstatechange = pc.onconnectionstatechange = pc.ontrack = null;
+        try { pc.close(); } catch (e) {}
+      }
+      delete state.peers[peerId];
+      delete state.pendingCandidates[peerId];
+      delete state.audioSenders[peerId];
+      delete state.videoSenders[peerId];
+      delete state.remoteStreams[peerId];
+      const oldAudio = document.getElementById(`audio-${peerId}`);
+      if (oldAudio) { oldAudio.srcObject = null; oldAudio.remove(); }
+    }
+
     function getActiveOutgoingVideoTrack() {
       if (state.isSharingScreen && state.screenTrack) return state.screenTrack;
       if (state.camOn && state.videoTrack) return state.videoTrack;
       return state.dummyVideoTrack;
     }
 
-    function connectSignalingServer() {
-      state.socket = io({ transports: ['websocket', 'polling'] });
-
-      state.socket.on('connect', () => {
-        document.getElementById('connDot').className = 'w-2 h-2 rounded-full bg-emerald-500';
-        document.getElementById('connStatusText').textContent = 'Đã kết nối phòng họp';
-
-        const myId = state.socket.id;
-        state.participants[myId] = {
-          id: myId,
-          name: `${state.myName} (Bạn)`,
-          audio: state.micOn,
-          video: state.camOn,
-          screen: false,
-          hand: false,
-          isLocal: true,
-          iceState: 'connected'
-        };
-
-        state.socket.emit('join-room', {
-          roomId: state.roomId,
-          userData: {
-            name: state.myName,
-            audio: state.micOn,
-            video: state.camOn
-          }
-        });
-
-        updateControlButtons();
-        renderParticipants();
-        setupLocalAudioAnalyzer();
-      });
-
-      state.socket.on('existing-users', async (existingUsers) => {
-        for (const [peerId, userData] of Object.entries(existingUsers)) {
-          state.participants[peerId] = { ...userData, isLocal: false, iceState: 'connecting' };
-          if (userData.screen) state.activeScreenUserId = peerId;
-          const pc = createPeerConnection(peerId);
-          await sendOffer(peerId, pc);
-        }
-        renderParticipants();
-      });
-
-      state.socket.on('user-joined', ({ socketId, userData }) => {
-        state.participants[socketId] = { ...userData, isLocal: false, iceState: 'connecting' };
-        showToast(`${userData.name} đã tham gia phòng họp`);
-        createPeerConnection(socketId);
-        renderParticipants();
-      });
-
-      state.socket.on('webrtc-offer', async ({ senderId, sdp }) => {
-        const pc = createPeerConnection(senderId);
-        try {
-          await pc.setRemoteDescription(new RTCSessionDescription(sdp));
-          const answer = await pc.createAnswer();
-          await pc.setLocalDescription(answer);
-          state.socket.emit('webrtc-answer', {
-            targetId: senderId,
-            sdp: pc.localDescription
-          });
-        } catch (err) {}
-      });
-
-      state.socket.on('webrtc-answer', async ({ senderId, sdp }) => {
-        const pc = state.peers[senderId];
-        if (pc && pc.signalingState === 'have-local-offer') {
-          try {
-            await pc.setRemoteDescription(new RTCSessionDescription(sdp));
-          } catch (err) {}
-        }
-      });
-
-      state.socket.on('webrtc-ice-candidate', async ({ senderId, candidate }) => {
-        const pc = state.peers[senderId];
-        if (pc && candidate) {
-          try {
-            await pc.addIceCandidate(new RTCIceCandidate(candidate));
-          } catch (e) {}
-        }
-      });
-
-      state.socket.on('user-state-updated', ({ socketId, state: partialState }) => {
-        if (state.participants[socketId]) {
-          Object.assign(state.participants[socketId], partialState);
-          if (partialState.screen === true) {
-            state.activeScreenUserId = socketId;
-          } else if (partialState.screen === false && state.activeScreenUserId === socketId) {
-            state.activeScreenUserId = null;
-          }
-          renderParticipants();
-        }
-      });
-
-      state.socket.on('chat-message', ({ senderId, senderName, text, image, time }) => {
-        const isMe = senderId === state.socket.id;
-        appendChatBubble(isMe ? 'Bạn' : senderName, text, image, time, isMe);
-        if (!isMe && state.activeSideTab !== 'chat') {
-          document.getElementById('unreadBadge').classList.remove('hidden');
-        }
-      });
-
-      state.socket.on('receive-reaction', ({ emoji }) => {
-        spawnFloatingReaction(emoji);
-      });
-
-      state.socket.on('user-left', (socketId) => {
-        const leftUser = state.participants[socketId];
-        if (leftUser) showToast(`${leftUser.name} đã rời khỏi phòng`);
-        if (state.peers[socketId]) {
-          state.peers[socketId].close();
-          delete state.peers[socketId];
-        }
-        delete state.audioSenders[socketId];
-        delete state.videoSenders[socketId];
-        delete state.remoteStreams[socketId];
-        delete state.participants[socketId];
-
-        const oldAudio = document.getElementById(`audio-${socketId}`);
-        if (oldAudio) oldAudio.remove();
-
-        if (state.activeScreenUserId === socketId) {
-          state.activeScreenUserId = null;
-        }
-        renderParticipants();
-      });
-    }
-
-    function createPeerConnection(peerId) {
-      if (state.peers[peerId]) return state.peers[peerId];
-
+    // =========================================================================
+    // KIẾN TRÚC WEBRTC UNIFIED PLAN CHUẨN (KHÔNG TRÙNG KÊNH, KHÔNG RỚT ICE)
+    // =========================================================================
+    function setupBasePeerConnection(peerId) {
+      if (state.peers[peerId]) closePeer(peerId);
       const pc = new RTCPeerConnection(RTC_CONFIG);
       state.peers[peerId] = pc;
-
-      const mediaStream = new MediaStream();
-      if (state.audioTrack) {
-        const aSender = pc.addTrack(state.audioTrack, mediaStream);
-        state.audioSenders[peerId] = aSender;
-      }
-
-      const initialVideoTrack = getActiveOutgoingVideoTrack();
-      if (initialVideoTrack) {
-        const vSender = pc.addTrack(initialVideoTrack, mediaStream);
-        state.videoSenders[peerId] = vSender;
-      }
+      // Giữ lại các ICE candidate đã đến sớm trước khi nhận được webrtc-offer!
+      if (!state.pendingCandidates[peerId]) state.pendingCandidates[peerId] = [];
 
       pc.onicecandidate = (event) => {
-        if (event.candidate) {
+        if (event.candidate && state.socket?.connected) {
           state.socket.emit('webrtc-ice-candidate', {
             targetId: peerId,
             candidate: event.candidate
@@ -622,99 +941,283 @@
         }
       };
 
-      pc.oniceconnectionstatechange = async () => {
+      pc.onicecandidateerror = (event) => {
+        if (event.errorCode && event.errorCode !== 701) {
+          state.turnError = `${event.errorCode} ${event.errorText || ''}`.trim();
+        }
+      };
+
+      pc.oniceconnectionstatechange = () => {
         const iceState = pc.iceConnectionState;
-        if (state.participants[peerId]) {
-          state.participants[peerId].iceState = iceState;
+        if (state.participants[peerId]) state.participants[peerId].iceState = iceState;
+        clearTimeout(pc._dcTimer);
+        clearTimeout(pc._checkTimer);
+        if (iceState === 'failed') {
+          restartIce(peerId);
+        } else if (iceState === 'disconnected') {
+          // mạng chập chờn: chờ 4 giây, chưa tự hồi phục thì khởi động lại ICE
+          pc._dcTimer = setTimeout(() => {
+            if (state.peers[peerId] === pc && pc.iceConnectionState === 'disconnected') restartIce(peerId);
+          }, 4000);
+        } else if (iceState === 'checking') {
+          // nếu kẹt ở checking quá 12 giây (thường do khác mạng/NAT) -> khởi động lại ICE
+          pc._checkTimer = setTimeout(() => {
+            if (state.peers[peerId] === pc && pc.iceConnectionState === 'checking') restartIce(peerId);
+          }, 12000);
+        } else if (iceState === 'connected' || iceState === 'completed') {
+          const audioEl = document.getElementById(`audio-${peerId}`);
+          if (audioEl && audioEl.paused && state.speakerOn) playRemoteAudio(audioEl);
         }
-        if (iceState === 'connected' || iceState === 'completed') {
-          document.getElementById('connDot').className = 'w-2 h-2 rounded-full bg-emerald-500';
-          document.getElementById('connStatusText').textContent = 'WebRTC P2P Đã thông tuyến';
-        } else if (iceState === 'failed' || iceState === 'disconnected') {
-          document.getElementById('connDot').className = 'w-2 h-2 rounded-full bg-amber-500';
-          document.getElementById('connStatusText').textContent = 'Đang khôi phục P2P...';
-          try {
-            const offer = await pc.createOffer({ iceRestart: true });
-            await pc.setLocalDescription(offer);
-            state.socket.emit('webrtc-offer', { targetId: peerId, sdp: pc.localDescription });
-          } catch (e) {}
-        }
+        updateConnStatus();
         renderParticipants();
       };
 
-      pc.ontrack = (event) => {
-        if (!state.remoteStreams[peerId]) {
-          state.remoteStreams[peerId] = new MediaStream();
-        }
-        const remoteStream = state.remoteStreams[peerId];
+      pc.onconnectionstatechange = () => {
+        if (pc.connectionState === 'failed') restartIce(peerId);
+      };
 
-        remoteStream.getTracks().forEach(t => {
-          if (t.kind === event.track.kind && t.id !== event.track.id) {
-            remoteStream.removeTrack(t);
-          }
-        });
-        remoteStream.addTrack(event.track);
-
+      pc.ontrack = async (event) => {
+        if (state.peers[peerId] !== pc) return;
         if (event.track.kind === 'audio') {
+          const audioStream = new MediaStream([event.track]);
           let audioEl = document.getElementById(`audio-${peerId}`);
           if (!audioEl) {
             audioEl = document.createElement('audio');
             audioEl.id = `audio-${peerId}`;
             audioEl.autoplay = true;
+            audioEl.playsInline = true;
+            audioEl.setAttribute('playsinline', '');
             document.getElementById('remoteAudioContainer').appendChild(audioEl);
           }
-          audioEl.srcObject = remoteStream;
-          audioEl.play().catch(() => {});
+          audioEl.srcObject = audioStream;
+          audioEl.volume = 1.0;
+          audioEl.muted = !state.speakerOn;
+          applySpeakerToElement(audioEl);
+          playRemoteAudio(audioEl);
+          event.track.onunmute = () => {
+            if (state.peers[peerId] === pc && state.speakerOn) playRemoteAudio(audioEl);
+          };
+          return;
         }
 
+        if (!state.remoteStreams[peerId]) {
+          state.remoteStreams[peerId] = new MediaStream();
+        }
+        const remoteStream = state.remoteStreams[peerId];
+        remoteStream.getVideoTracks().forEach(t => {
+          if (t.id !== event.track.id) remoteStream.removeTrack(t);
+        });
+        remoteStream.addTrack(event.track);
         renderParticipants();
       };
 
       return pc;
     }
 
-    async function sendOffer(peerId, pc) {
-      try {
-        const offer = await pc.createOffer();
-        await pc.setLocalDescription(offer);
-        state.socket.emit('webrtc-offer', {
-          targetId: peerId,
-          sdp: pc.localDescription
+    async function flushPendingCandidates(peerId, pc) {
+      const queue = state.pendingCandidates[peerId] || [];
+      state.pendingCandidates[peerId] = [];
+      for (const cand of queue) {
+        try { await pc.addIceCandidate(new RTCIceCandidate(cand)); } catch (e) {}
+      }
+    }
+
+    function connectSignalingServer() {
+      state.socket = io({ transports: ['websocket', 'polling'] });
+
+      state.socket.on('connect', () => {
+        // Kết nối lại sau khi rớt mạng: socket.id mới -> làm sạch trạng thái cũ rồi vào phòng lại
+        if (state.joinedOnce) resetRoomState();
+        state.joinedOnce = true;
+        updateConnStatus();
+
+        const myId = state.socket.id;
+        state.participants[myId] = {
+          id: myId,
+          name: `${state.myName} (Bạn)`,
+          audio: state.micOn,
+          video: state.camOn,
+          screen: state.isSharingScreen,
+          hand: state.handRaised,
+          isLocal: true,
+          iceState: 'connected'
+        };
+        if (state.isSharingScreen) state.activeScreenUserId = myId;
+
+        state.socket.emit('join-room', {
+          roomId: state.roomId,
+          userData: { name: state.myName, audio: state.micOn, video: state.camOn }
         });
-      } catch (err) {}
+        if (state.isSharingScreen || state.handRaised) {
+          state.socket.emit('update-state', { screen: state.isSharingScreen, hand: state.handRaised });
+        }
+
+        updateControlButtons();
+        renderParticipants();
+        if (state.audioTrack) setupLocalAudioAnalyzer();
+      });
+
+      state.socket.on('disconnect', () => updateConnStatus());
+      state.socket.on('connect_error', () => updateConnStatus());
+
+      // NGƯỜI VÀO SAU (INITIATOR): Khởi tạo đúng 1 kênh Audio + 1 kênh Video rồi gửi Offer
+      state.socket.on('existing-users', async (existingUsers) => {
+        for (const [peerId, userData] of Object.entries(existingUsers)) {
+          state.participants[peerId] = { ...userData, name: cleanName(userData.name), isLocal: false, iceState: 'connecting' };
+          if (userData.screen) state.activeScreenUserId = peerId;
+
+          const pc = setupBasePeerConnection(peerId);
+          const outStream = new MediaStream();
+          const activeAudio = getActiveOutgoingAudioTrack();
+          const audioTrans = activeAudio
+            ? pc.addTransceiver(activeAudio, { direction: 'sendrecv', streams: [outStream] })
+            : pc.addTransceiver('audio', { direction: 'sendrecv', streams: [outStream] });
+          state.audioSenders[peerId] = audioTrans.sender;
+
+          const activeVideo = getActiveOutgoingVideoTrack();
+          const videoTrans = activeVideo
+            ? pc.addTransceiver(activeVideo, { direction: 'sendrecv', streams: [outStream] })
+            : pc.addTransceiver('video', { direction: 'sendrecv', streams: [outStream] });
+          state.videoSenders[peerId] = videoTrans.sender;
+
+          try {
+            const offer = await pc.createOffer();
+            await pc.setLocalDescription(offer);
+            state.socket.emit('webrtc-offer', { targetId: peerId, sdp: pc.localDescription });
+          } catch (err) {}
+        }
+        renderParticipants();
+      });
+
+      // NGƯỜI VÀO TRƯỚC: Chỉ ghi nhận thành viên, KHÔNG tạo PeerConnection trước khi Offer tới
+      state.socket.on('user-joined', ({ socketId, userData }) => {
+        state.participants[socketId] = { ...userData, name: cleanName(userData.name), isLocal: false, iceState: 'connecting' };
+        showToast(`${state.participants[socketId].name} đã tham gia phòng họp`);
+        renderParticipants();
+      });
+
+      // NHẬN OFFER: Tạo PC -> setRemoteDescription -> Gắn track vào đúng Transceiver -> Gửi Answer
+      state.socket.on('webrtc-offer', async ({ senderId, sdp }) => {
+        let pc = state.peers[senderId];
+        if (!pc) pc = setupBasePeerConnection(senderId);
+
+        try {
+          // Hai bên cùng gửi offer một lúc (glare): bên có id lớn hơn nhường (rollback), bên kia bỏ qua offer đối diện
+          if (pc.signalingState !== 'stable') {
+            const polite = String(state.socket.id) > String(senderId);
+            if (!polite) return;
+            await pc.setLocalDescription({ type: 'rollback' });
+          }
+          await pc.setRemoteDescription(new RTCSessionDescription(sdp));
+          await flushPendingCandidates(senderId, pc);
+
+          const audioTrans = pc.getTransceivers().find(t => t.receiver?.track?.kind === 'audio');
+          if (audioTrans) {
+            audioTrans.direction = 'sendrecv';
+            state.audioSenders[senderId] = audioTrans.sender;
+            const targetAudio = getActiveOutgoingAudioTrack();
+            if (targetAudio && audioTrans.sender.track !== targetAudio) {
+              await audioTrans.sender.replaceTrack(targetAudio);
+            }
+          }
+
+          const videoTrans = pc.getTransceivers().find(t => t.receiver?.track?.kind === 'video');
+          if (videoTrans) {
+            videoTrans.direction = 'sendrecv';
+            state.videoSenders[senderId] = videoTrans.sender;
+            const targetVideo = getActiveOutgoingVideoTrack();
+            if (targetVideo && videoTrans.sender.track !== targetVideo) {
+              await videoTrans.sender.replaceTrack(targetVideo);
+            }
+          }
+
+          const answer = await pc.createAnswer();
+          await pc.setLocalDescription(answer);
+          state.socket.emit('webrtc-answer', { targetId: senderId, sdp: pc.localDescription });
+        } catch (err) {
+          console.error('Lỗi webrtc-offer:', err);
+        }
+      });
+
+      state.socket.on('webrtc-answer', async ({ senderId, sdp }) => {
+        const pc = state.peers[senderId];
+        if (pc && pc.signalingState === 'have-local-offer') {
+          try {
+            await pc.setRemoteDescription(new RTCSessionDescription(sdp));
+            await flushPendingCandidates(senderId, pc);
+          } catch (err) {}
+        }
+      });
+
+      state.socket.on('webrtc-ice-candidate', async ({ senderId, candidate }) => {
+        const pc = state.peers[senderId];
+        if (!candidate) return;
+        if (pc && pc.remoteDescription && pc.remoteDescription.type) {
+          try { await pc.addIceCandidate(new RTCIceCandidate(candidate)); } catch (e) {}
+        } else {
+          if (!state.pendingCandidates[senderId]) state.pendingCandidates[senderId] = [];
+          state.pendingCandidates[senderId].push(candidate);
+        }
+      });
+
+      state.socket.on('user-state-updated', ({ socketId, state: partialState }) => {
+        if (state.participants[socketId] && partialState && typeof partialState === 'object') {
+          const p = state.participants[socketId];
+          for (const k of ['audio', 'video', 'screen', 'hand']) {
+            if (typeof partialState[k] === 'boolean') p[k] = partialState[k];
+          }
+          if (partialState.screen === true) state.activeScreenUserId = socketId;
+          else if (partialState.screen === false && state.activeScreenUserId === socketId) state.activeScreenUserId = null;
+          renderParticipants();
+        }
+      });
+
+      state.socket.on('chat-message', ({ senderId, senderName, text, image, time }) => {
+        const isMe = senderId === state.socket.id;
+        appendChatBubble(isMe ? 'Bạn' : cleanName(senderName), text, image, time, isMe);
+        if (!isMe && state.activeSideTab !== 'chat') {
+          document.getElementById('unreadBadge').classList.remove('hidden');
+        }
+      });
+
+      state.socket.on('receive-reaction', ({ emoji }) => spawnFloatingReaction(emoji));
+
+      state.socket.on('user-left', (socketId) => {
+        const leftUser = state.participants[socketId];
+        if (leftUser) showToast(`${leftUser.name} đã rời khỏi phòng`);
+        closePeer(socketId);
+        delete state.participants[socketId];
+        if (state.activeScreenUserId === socketId) state.activeScreenUserId = null;
+        updateConnStatus();
+        renderParticipants();
+      });
+    }
+
+    function resetRoomState() {
+      for (const peerId of Object.keys(state.peers)) closePeer(peerId);
+      state.participants = {};
+      state.remoteStreams = {};
+      state.activeScreenUserId = null;
+      state.cardCache = {};
+      document.getElementById('videoGrid').innerHTML = '';
     }
 
     async function syncVideoTrackToAllPeers(newVideoTrack) {
       const targetTrack = newVideoTrack || state.dummyVideoTrack;
-      for (const [peerId, pc] of Object.entries(state.peers)) {
-        let sender = state.videoSenders[peerId];
-        if (!sender) {
-          sender = pc.getSenders().find(s => s.track && s.track.kind === 'video');
-          if (sender) state.videoSenders[peerId] = sender;
-        }
-        if (sender) {
-          await sender.replaceTrack(targetTrack);
-          await sendOffer(peerId, pc);
-        }
+      for (const sender of Object.values(state.videoSenders)) {
+        try { if (sender) await sender.replaceTrack(targetTrack); } catch (e) {}
       }
     }
 
     async function toggleScreenShare() {
-      if (state.isSharingScreen) {
-        stopScreenShare();
-        return;
-      }
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+      if (state.isSharingScreen) { stopScreenShare(); return; }
+      if (!navigator.mediaDevices?.getDisplayMedia) {
         showToast('Trình duyệt trên điện thoại không hỗ trợ chia sẻ màn hình.');
         return;
       }
       try {
         const screenStream = await navigator.mediaDevices.getDisplayMedia({
-          video: {
-            width: { ideal: 1280, max: 1920 },
-            height: { ideal: 720, max: 1080 },
-            frameRate: { ideal: 15, max: 24 }
-          },
+          video: { width: { ideal: 1280, max: 1920 }, height: { ideal: 720, max: 1080 }, frameRate: { ideal: 15, max: 24 } },
           audio: false
         });
         state.screenPreviewStream = screenStream;
@@ -724,7 +1227,6 @@
         state.participants[state.socket.id].screen = true;
 
         await syncVideoTrackToAllPeers(state.screenTrack);
-
         state.screenTrack.onended = () => stopScreenShare();
 
         state.socket.emit('update-state', { screen: true });
@@ -742,78 +1244,38 @@
       }
       state.screenTrack = null;
       state.isSharingScreen = false;
-      if (state.activeScreenUserId === state.socket.id) {
-        state.activeScreenUserId = null;
-      }
+      if (state.activeScreenUserId === state.socket.id) state.activeScreenUserId = null;
       state.participants[state.socket.id].screen = false;
 
-      await syncVideoTrackToAllPeers(state.camOn ? state.videoTrack : state.dummyVideoTrack);
-
+      await syncVideoTrackToAllPeers(getActiveOutgoingVideoTrack());
       state.socket.emit('update-state', { screen: false });
       updateControlButtons();
       renderParticipants();
     }
 
-    async function toggleMic() {
-      if (!state.audioTrack) {
-        try {
-        const aStream = await navigator.mediaDevices.getUserMedia({
-          audio: {
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true
-          }
-        });
-        state.audioTrack = aStream.getAudioTracks()[0];
-        state.micOn = true;
-          for (const [peerId, pc] of Object.entries(state.peers)) {
-            const aSender = pc.addTrack(state.audioTrack, new MediaStream([state.audioTrack]));
-            state.audioSenders[peerId] = aSender;
-            await sendOffer(peerId, pc);
-          }
-          setupLocalAudioAnalyzer();
-        } catch (e) {
-          showToast('Lỗi Micro (' + e.name + '): Hãy cấp quyền Micro cho trình duyệt.');
-          return;
-        }
-      } else {
-        state.micOn = !state.micOn;
-        state.audioTrack.enabled = state.micOn;
-      }
 
-      state.participants[state.socket.id].audio = state.micOn;
-      state.socket.emit('update-state', { audio: state.micOn });
-      updateControlButtons();
-      renderParticipants();
+    async function toggleMic() {
+      if (!state.micOn) {
+        try { await startLocalAudio(state.selectedMicId); }
+        catch (e) { showToast('Lỗi Micro: Bấm nút Cài đặt (bánh răng) để chọn Micro khác.'); return; }
+      } else {
+        stopLocalAudio();
+      }
+      await afterAudioChange();
     }
+
+
 
     async function toggleCam() {
-      if (!state.videoTrack) {
-        try {
-          const vStream = await navigator.mediaDevices.getUserMedia({ video: true });
-          state.videoTrack = vStream.getVideoTracks()[0];
-          state.camOn = true;
-          state.localPreviewStream = new MediaStream([state.videoTrack]);
-          if (!state.isSharingScreen) {
-            await syncVideoTrackToAllPeers(state.videoTrack);
-          }
-        } catch (e) {
-          showToast('Lỗi Camera (' + e.name + '): Không tìm thấy Camera.');
-          return;
-        }
+      if (!state.camOn) {
+        try { await startLocalVideo(state.selectedCamId); }
+        catch (e) { showToast('Không tìm thấy Camera.'); return; }
       } else {
-        state.camOn = !state.camOn;
-        state.videoTrack.enabled = state.camOn;
-        if (!state.isSharingScreen) {
-          await syncVideoTrackToAllPeers(state.camOn ? state.videoTrack : state.dummyVideoTrack);
-        }
+        stopLocalVideo();
       }
-
-      state.participants[state.socket.id].video = state.camOn;
-      state.socket.emit('update-state', { video: state.camOn });
-      updateControlButtons();
-      renderParticipants();
+      await afterVideoChange();
     }
+
 
     function toggleHand() {
       state.handRaised = !state.handRaised;
@@ -825,12 +1287,16 @@
 
     function updateControlButtons() {
       const micBtn = document.getElementById('micBtn');
+      const speakerBtn = document.getElementById('speakerBtn');
       const camBtn = document.getElementById('camBtn');
       const screenBtn = document.getElementById('screenBtn');
       const handBtn = document.getElementById('handBtn');
 
       micBtn.className = `w-10 h-10 sm:w-12 sm:h-12 rounded-full flex items-center justify-center transition shrink-0 ${state.micOn ? 'bg-gray-800 hover:bg-gray-700' : 'bg-red-600 hover:bg-red-500'}`;
       micBtn.innerHTML = `<i data-lucide="${state.micOn ? 'mic' : 'mic-off'}" class="w-4 h-4 sm:w-5 sm:h-5 text-white"></i>`;
+
+      speakerBtn.className = `w-10 h-10 sm:w-12 sm:h-12 rounded-full flex items-center justify-center transition shrink-0 ${state.speakerOn ? 'bg-gray-800 hover:bg-gray-700' : 'bg-red-600 hover:bg-red-500'}`;
+      speakerBtn.innerHTML = `<i data-lucide="${state.speakerOn ? 'volume-2' : 'volume-x'}" class="w-4 h-4 sm:w-5 sm:h-5 ${state.speakerOn ? 'text-emerald-400' : 'text-white'}"></i>`;
 
       camBtn.className = `w-10 h-10 sm:w-12 sm:h-12 rounded-full flex items-center justify-center transition shrink-0 ${state.camOn ? 'bg-gray-800 hover:bg-gray-700' : 'bg-red-600 hover:bg-red-500'}`;
       camBtn.innerHTML = `<i data-lucide="${state.camOn ? 'video' : 'video-off'}" class="w-4 h-4 sm:w-5 sm:h-5 text-white"></i>`;
@@ -839,6 +1305,7 @@
       handBtn.className = `w-10 h-10 sm:w-12 sm:h-12 rounded-full flex items-center justify-center transition shrink-0 ${state.handRaised ? 'bg-amber-500/20 border border-amber-500 text-amber-400' : 'bg-gray-800 hover:bg-gray-700 text-gray-200'}`;
       lucide.createIcons();
     }
+
 
     function renderParticipants() {
       const list = Object.values(state.participants);
@@ -853,104 +1320,147 @@
         stageContainer.classList.remove('hidden');
         document.getElementById('stageLabel').textContent = `${presenter.name} đang chia sẻ màn hình`;
 
-        if (presenter.isLocal) {
-          stageVideo.srcObject = state.screenPreviewStream;
+        const targetStream = presenter.isLocal ? state.screenPreviewStream : (state.remoteStreams[presenter.id] || null);
+        if (stageVideo.srcObject !== targetStream) {
+          stageVideo.srcObject = targetStream;
           stageVideo.play().catch(() => {});
-          document.getElementById('stopShareOverlayBtn').classList.remove('hidden');
-        } else {
-          const remoteStream = state.remoteStreams[presenter.id] || null;
-          stageVideo.srcObject = remoteStream;
-          stageVideo.play().catch(() => {});
-          document.getElementById('stopShareOverlayBtn').classList.add('hidden');
         }
-
-        // Responsive: Dải ngang trên Mobile (grid-cols-2), Cột dọc trên Desktop (lg:w-72)
+        document.getElementById('stopShareOverlayBtn').classList.toggle('hidden', !presenter.isLocal);
         grid.className = 'flex-1 lg:flex-initial lg:w-72 grid grid-cols-2 lg:flex lg:flex-col gap-2.5 sm:gap-3 overflow-y-auto no-scrollbar shrink-0';
       } else {
         stageContainer.classList.add('hidden');
         stageVideo.srcObject = null;
         const count = list.length;
-        let cols = 'grid-cols-1';
-        if (count === 2) cols = 'grid-cols-1 md:grid-cols-2';
-        else if (count <= 4) cols = 'grid-cols-2';
-        else cols = 'grid-cols-2 lg:grid-cols-3';
+        let cols = count === 2 ? 'grid-cols-1 md:grid-cols-2' : (count <= 4 ? 'grid-cols-2' : 'grid-cols-2 lg:grid-cols-3');
+        if (count === 1) cols = 'grid-cols-1';
         grid.className = `flex-1 grid ${cols} gap-2.5 sm:gap-3 auto-rows-fr overflow-y-auto no-scrollbar`;
       }
 
-      grid.innerHTML = '';
+      // Chỉ dựng lại thẻ nào thật sự đổi -> video không bị chớp/khởi động lại mỗi lần cập nhật
+      const liveIds = new Set(list.map(u => u.id));
+      for (const id of Object.keys(state.cardCache)) {
+        if (!liveIds.has(id)) { state.cardCache[id].el.remove(); delete state.cardCache[id]; }
+      }
 
-      list.forEach(user => {
-        const card = document.createElement('div');
-        card.id = `card-${user.id}`;
-        card.className = 'relative bg-[#1b1e24] rounded-2xl border border-gray-800 overflow-hidden flex items-center justify-center min-h-[120px] sm:min-h-[160px] transition-all';
-
+      list.forEach((user, index) => {
         const stream = user.isLocal ? state.localPreviewStream : state.remoteStreams[user.id];
-        const hasVideoTrack = stream && stream.getVideoTracks().length > 0;
-        const showVideo = hasVideoTrack && user.video && !user.screen;
+        const videoTrack = stream && stream.getVideoTracks()[0];
+        const showVideo = Boolean(videoTrack) && user.video && !user.screen;
+        const connLabelKey = !user.isLocal && user.iceState && user.iceState !== 'connected' && user.iceState !== 'completed' ? user.iceState : '';
+        const sig = [showVideo ? videoTrack.id : '-', user.name, user.audio, user.hand, user.screen, connLabelKey, user.isLocal].join('|');
 
-        if (showVideo) {
-          const vid = document.createElement('video');
-          vid.autoplay = true;
-          vid.playsInline = true;
-          vid.muted = true;
-          vid.srcObject = stream;
-          vid.className = `w-full h-full object-cover ${user.isLocal ? 'mirror' : ''}`;
-          card.appendChild(vid);
-          vid.play().catch(() => {});
-        } else {
-          const initial = user.name.charAt(0).toUpperCase();
-          const connLabel = !user.isLocal && user.iceState && user.iceState !== 'connected' && user.iceState !== 'completed'
-            ? `<span class="text-[10px] sm:text-[11px] text-amber-400 mt-1.5 text-center px-2">Đang nối P2P (${user.iceState})...</span>`
-            : (user.screen ? `<span class="text-[10px] sm:text-[11px] text-blue-400 mt-1.5">Đang trình chiếu</span>` : '');
-          card.innerHTML += `
-            <div class="flex flex-col items-center">
-              <div class="w-12 h-12 sm:w-16 sm:h-16 rounded-full bg-gradient-to-tr from-indigo-600 to-blue-500 flex items-center justify-center text-xl sm:text-2xl font-bold text-white shadow-md">
-                ${initial}
-              </div>
-              ${connLabel}
-            </div>
-          `;
+        let entry = state.cardCache[user.id];
+        if (!entry || entry.sig !== sig) {
+          const card = buildParticipantCard(user, showVideo ? stream : null, connLabelKey);
+          if (entry) entry.el.replaceWith(card);
+          entry = state.cardCache[user.id] = { el: card, sig };
         }
-
-        const badge = document.createElement('div');
-        badge.className = 'absolute bottom-2 left-2 right-2 flex items-center justify-between pointer-events-none';
-        badge.innerHTML = `
-          <div class="bg-gray-900/80 backdrop-blur-md px-2 py-1 rounded-lg text-[11px] sm:text-xs font-medium text-white flex items-center gap-1.5 border border-gray-700/50 max-w-[85%]">
-            ${!user.audio ? '<i data-lucide="mic-off" class="w-3 h-3 text-red-400 shrink-0"></i>' : ''}
-            <span class="truncate">${user.name}</span>
-          </div>
-          ${user.hand ? '<div class="bg-amber-500 text-gray-950 p-1 rounded-lg shadow-lg shrink-0"><i data-lucide="hand" class="w-3.5 h-3.5"></i></div>' : ''}
-        `;
-        card.appendChild(badge);
-        grid.appendChild(card);
+        if (grid.children[index] !== entry.el) grid.insertBefore(entry.el, grid.children[index] || null);
       });
 
       renderPeopleList();
       lucide.createIcons();
     }
 
+    function buildParticipantCard(user, videoStream, connLabelKey) {
+      const card = document.createElement('div');
+      card.id = `card-${user.id}`;
+      card.className = 'relative bg-[#1b1e24] rounded-2xl border border-gray-800 overflow-hidden flex items-center justify-center min-h-[120px] sm:min-h-[160px] transition-all';
+
+      if (videoStream) {
+        const vid = document.createElement('video');
+        vid.autoplay = true;
+        vid.playsInline = true;
+        vid.muted = true;
+        vid.srcObject = videoStream;
+        vid.className = `w-full h-full object-cover ${user.isLocal ? 'mirror' : ''}`;
+        card.appendChild(vid);
+        vid.play().catch(() => {});
+      } else {
+        const wrap = document.createElement('div');
+        wrap.className = 'flex flex-col items-center';
+        const avatar = document.createElement('div');
+        avatar.className = 'w-12 h-12 sm:w-16 sm:h-16 rounded-full bg-gradient-to-tr from-indigo-600 to-blue-500 flex items-center justify-center text-xl sm:text-2xl font-bold text-white shadow-md';
+        avatar.textContent = (user.name || '?').charAt(0).toUpperCase();
+        wrap.appendChild(avatar);
+        const note = connLabelKey ? [`text-amber-400`, `Đang nối P2P (${connLabelKey})...`]
+          : (user.screen ? ['text-blue-400', 'Đang trình chiếu'] : null);
+        if (note) {
+          const span = document.createElement('span');
+          span.className = `text-[10px] sm:text-[11px] ${note[0]} mt-1.5 text-center px-2`;
+          span.textContent = note[1];
+          wrap.appendChild(span);
+        }
+        card.appendChild(wrap);
+      }
+
+      const badge = document.createElement('div');
+      badge.className = 'absolute bottom-2 left-2 right-2 flex items-center justify-between pointer-events-none';
+      const label = document.createElement('div');
+      label.className = 'bg-gray-900/80 backdrop-blur-md px-2 py-1 rounded-lg text-[11px] sm:text-xs font-medium text-white flex items-center gap-1.5 border border-gray-700/50 max-w-[85%]';
+      if (!user.audio) {
+        const mi = document.createElement('i');
+        mi.setAttribute('data-lucide', 'mic-off');
+        mi.className = 'w-3 h-3 text-red-400 shrink-0';
+        label.appendChild(mi);
+      }
+      const nameEl = document.createElement('span');
+      nameEl.className = 'truncate';
+      nameEl.textContent = user.name;
+      label.appendChild(nameEl);
+      badge.appendChild(label);
+      if (user.hand) {
+        const hand = document.createElement('div');
+        hand.className = 'bg-amber-500 text-gray-950 p-1 rounded-lg shadow-lg shrink-0';
+        const hi = document.createElement('i');
+        hi.setAttribute('data-lucide', 'hand');
+        hi.className = 'w-3.5 h-3.5';
+        hand.appendChild(hi);
+        badge.appendChild(hand);
+      }
+      card.appendChild(badge);
+      return card;
+    }
+
+
     function setupLocalAudioAnalyzer() {
-      if (!state.audioTrack) return;
+      if (state.analyzerInterval) clearInterval(state.analyzerInterval);
+      if (state.analyzerCtx) {
+        state.analyzerCtx.close().catch(() => {});
+        state.analyzerCtx = null;
+      }
+      const levelBar = document.getElementById('micLevelBar');
+      const levelPercent = document.getElementById('micLevelPercent');
+      if (!state.audioTrack) {
+        if (levelBar) levelBar.style.width = '0%';
+        if (levelPercent) levelPercent.textContent = '0%';
+        return;
+      }
       try {
-        const audioCtx = new AudioContext();
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        state.analyzerCtx = audioCtx;
+        if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
         const source = audioCtx.createMediaStreamSource(new MediaStream([state.audioTrack]));
         const analyser = audioCtx.createAnalyser();
         analyser.fftSize = 256;
         source.connect(analyser);
         const dataArray = new Uint8Array(analyser.frequencyBinCount);
 
-        setInterval(() => {
+        state.analyzerInterval = setInterval(() => {
           const myCard = document.getElementById(`card-${state.socket?.id}`);
-          if (!myCard) return;
-          if (!state.micOn) {
-            myCard.classList.remove('speaking-ring');
+          if (!state.micOn || !state.audioTrack) {
+            if (myCard) myCard.classList.remove('speaking-ring');
+            if (levelBar) levelBar.style.width = '0%';
+            if (levelPercent) levelPercent.textContent = '0%';
             return;
           }
           analyser.getByteFrequencyData(dataArray);
           const avg = dataArray.reduce((a, b) => a + b, 0) / dataArray.length;
-          if (avg > 18) myCard.classList.add('speaking-ring');
-          else myCard.classList.remove('speaking-ring');
-        }, 150);
+          const pct = Math.min(100, Math.round((avg / 65) * 100));
+          if (levelBar) levelBar.style.width = `${pct}%`;
+          if (levelPercent) levelPercent.textContent = `${pct}%`;
+          if (myCard) myCard.classList.toggle('speaking-ring', avg > 10);
+        }, 100);
       } catch (e) {}
     }
 
@@ -975,10 +1485,8 @@
       document.getElementById('chatTabContent').classList.toggle('hidden', tab !== 'chat');
       document.getElementById('peopleTabContent').classList.toggle('hidden', tab !== 'people');
       document.getElementById('peopleTabContent').classList.toggle('flex', tab === 'people');
-
       document.getElementById('tabChat').className = `px-3.5 py-1.5 sm:py-1 rounded-md text-xs font-medium transition ${tab === 'chat' ? 'bg-gray-800 text-white' : 'text-gray-400 hover:text-white'}`;
       document.getElementById('tabPeople').className = `px-3.5 py-1.5 sm:py-1 rounded-md text-xs font-medium transition ${tab === 'people' ? 'bg-gray-800 text-white' : 'text-gray-400 hover:text-white'}`;
-
       if (tab === 'chat') document.getElementById('unreadBadge').classList.add('hidden');
     }
 
@@ -987,9 +1495,8 @@
       const input = document.getElementById('chatInput');
       const text = input.value.trim();
       if (!text || !state.socket) return;
-
       const time = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
-      state.socket.emit('chat-message', { senderName: state.myName, text, time });
+      state.socket.emit('chat-message', { senderName: state.myName, text: text.slice(0, 2000), time });
       input.value = '';
     }
 
@@ -1012,42 +1519,44 @@
       }
     }
 
+
     function compressAndSendImage(file) {
-      if (!state.socket) return;
+      if (!state.socket || !file || !file.type.startsWith('image/')) return;
       const reader = new FileReader();
       reader.onload = (e) => {
         const img = new Image();
         img.onload = () => {
-          const maxDim = 1280;
-          let w = img.width;
-          let h = img.height;
-          if (w > maxDim || h > maxDim) {
-            if (w > h) {
-              h = Math.round((h * maxDim) / w);
-              w = maxDim;
-            } else {
-              w = Math.round((w * maxDim) / h);
-              h = maxDim;
+          let maxDim = 1280;
+          let quality = 0.82;
+          let data = '';
+          // Ảnh lớn làm gói tin vượt giới hạn socket.io (mặc định 1 MB) và bị ngắt kết nối -> nén lặp cho tới khi đủ nhỏ
+          for (let attempt = 0; attempt < 8; attempt++) {
+            let w = img.width, h = img.height;
+            if (w > maxDim || h > maxDim) {
+              if (w > h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+              else { w = Math.round((w * maxDim) / h); h = maxDim; }
             }
+            const canvas = document.createElement('canvas');
+            canvas.width = w; canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, w, h);
+            ctx.drawImage(img, 0, 0, w, h);
+            data = canvas.toDataURL('image/jpeg', quality);
+            if (data.length <= MAX_IMAGE_CHARS) break;
+            quality -= 0.1;
+            if (quality < 0.45) { quality = 0.7; maxDim = Math.round(maxDim * 0.75); }
           }
-          const canvas = document.createElement('canvas');
-          canvas.width = w;
-          canvas.height = h;
-          const ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, w, h);
-          const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
-
+          if (data.length > MAX_IMAGE_CHARS) { showToast('Ảnh quá lớn, không gửi được.'); return; }
           const time = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
-          state.socket.emit('chat-message', {
-            senderName: state.myName,
-            image: dataUrl,
-            time
-          });
+          state.socket.emit('chat-message', { senderName: state.myName, image: data, time });
         };
+        img.onerror = () => showToast('Không đọc được ảnh này.');
         img.src = e.target.result;
       };
       reader.readAsDataURL(file);
     }
+
 
     function openLightbox(src) {
       document.getElementById('lightboxImg').src = src;
@@ -1059,26 +1568,35 @@
       document.getElementById('lightboxImg').src = '';
     }
 
+
     function appendChatBubble(sender, text, image, time, isMe) {
       const container = document.getElementById('chatMessages');
       const div = document.createElement('div');
       div.className = `flex flex-col ${isMe ? 'items-end' : 'items-start'}`;
 
-      let contentHtml = '';
-      if (image) {
-        contentHtml += `<img src="${image}" onclick="openLightbox(this.src)" class="max-w-[220px] max-h-[240px] rounded-xl cursor-zoom-in border border-gray-700/60 object-cover ${text ? 'mb-1.5' : ''}" />`;
-      }
-      if (text) {
-        contentHtml += `<div class="px-3.5 py-2 rounded-2xl max-w-[85%] break-words ${isMe ? 'bg-blue-600 text-white rounded-br-sm' : 'bg-gray-800 text-gray-100 rounded-bl-sm'}">${text.replace(/</g, '&lt;')}</div>`;
-      }
+      const meta = document.createElement('span');
+      meta.className = 'text-[11px] text-gray-400 mb-1 px-1';
+      meta.textContent = `${sender} • ${String(time ?? '').slice(0, 10)}`;
+      div.appendChild(meta);
 
-      div.innerHTML = `
-        <span class="text-[11px] text-gray-400 mb-1 px-1">${sender} • ${time}</span>
-        ${contentHtml}
-      `;
+      const safeText = typeof text === 'string' ? text.slice(0, 2000) : '';
+      if (typeof image === 'string' && SAFE_IMAGE_RE.test(image)) {
+        const img = document.createElement('img');
+        img.src = image;
+        img.className = `max-w-[220px] max-h-[240px] rounded-xl cursor-zoom-in border border-gray-700/60 object-cover ${safeText ? 'mb-1.5' : ''}`;
+        img.addEventListener('click', () => openLightbox(img.src));
+        div.appendChild(img);
+      }
+      if (safeText) {
+        const bubble = document.createElement('div');
+        bubble.className = `px-3.5 py-2 rounded-2xl max-w-[85%] break-words ${isMe ? 'bg-blue-600 text-white rounded-br-sm' : 'bg-gray-800 text-gray-100 rounded-bl-sm'}`;
+        bubble.textContent = safeText;
+        div.appendChild(bubble);
+      }
       container.appendChild(div);
       container.scrollTop = container.scrollHeight;
     }
+
 
     function renderPeopleList() {
       const container = document.getElementById('peopleTabContent');
@@ -1086,30 +1604,41 @@
       Object.values(state.participants).forEach(u => {
         const row = document.createElement('div');
         row.className = 'flex items-center justify-between p-2.5 rounded-xl bg-gray-800/40 border border-gray-800';
-        row.innerHTML = `
-          <div class="flex items-center gap-2.5">
-            <div class="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center text-xs font-bold">${u.name.charAt(0).toUpperCase()}</div>
-            <span class="text-sm font-medium text-gray-200">${u.name}</span>
-          </div>
-          <div class="flex items-center gap-2 text-gray-400">
-            <i data-lucide="${u.audio ? 'mic' : 'mic-off'}" class="w-4 h-4 ${u.audio ? 'text-gray-300' : 'text-red-400'}"></i>
-            <i data-lucide="${u.video ? 'video' : 'video-off'}" class="w-4 h-4 ${u.video ? 'text-gray-300' : 'text-red-400'}"></i>
-          </div>
-        `;
+
+        const left = document.createElement('div');
+        left.className = 'flex items-center gap-2.5 min-w-0';
+        const av = document.createElement('div');
+        av.className = 'w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center text-xs font-bold shrink-0';
+        av.textContent = (u.name || '?').charAt(0).toUpperCase();
+        const nm = document.createElement('span');
+        nm.className = 'text-sm font-medium text-gray-200 truncate';
+        nm.textContent = u.name;
+        left.append(av, nm);
+
+        const right = document.createElement('div');
+        right.className = 'flex items-center gap-2 text-gray-400 shrink-0';
+        const mic = document.createElement('i');
+        mic.setAttribute('data-lucide', u.audio ? 'mic' : 'mic-off');
+        mic.className = `w-4 h-4 ${u.audio ? 'text-gray-300' : 'text-red-400'}`;
+        const vid = document.createElement('i');
+        vid.setAttribute('data-lucide', u.video ? 'video' : 'video-off');
+        vid.className = `w-4 h-4 ${u.video ? 'text-gray-300' : 'text-red-400'}`;
+        right.append(mic, vid);
+
+        row.append(left, right);
         container.appendChild(row);
       });
       lucide.createIcons();
     }
 
-    function toggleReactionMenu() {
-      document.getElementById('reactionMenu').classList.toggle('hidden');
-    }
 
+    function toggleReactionMenu() { document.getElementById('reactionMenu').classList.toggle('hidden'); }
+    function toggleMoreMenu() { document.getElementById('moreMenu').classList.toggle('hidden'); }
+    function closeMoreMenu() { document.getElementById('moreMenu').classList.add('hidden'); }
     function emitReaction(emoji) {
       document.getElementById('reactionMenu').classList.add('hidden');
       if (state.socket) state.socket.emit('send-reaction', emoji);
     }
-
     function spawnFloatingReaction(emoji) {
       const layer = document.getElementById('reactionLayer');
       const span = document.createElement('span');
@@ -1129,11 +1658,18 @@
       }, 1000);
     }
 
+
     function leaveMeeting() {
+      clearInterval(state.timerInterval);
+      clearInterval(state.analyzerInterval);
+      for (const peerId of Object.keys(state.peers)) closePeer(peerId);
       if (state.socket) state.socket.disconnect();
       if (state.audioTrack) state.audioTrack.stop();
+      if (state.dummyAudioTrack) state.dummyAudioTrack.stop();
+      if (state.dummyAudioCtx) state.dummyAudioCtx.close().catch(() => {});
       if (state.videoTrack) state.videoTrack.stop();
       if (state.screenTrack) state.screenTrack.stop();
+      if (state.dummyVideoTrack) state.dummyVideoTrack.stop();
       window.location.href = window.location.pathname;
     }
   </script>
