@@ -1355,6 +1355,7 @@
         }
 
         if (!state.timerInterval) startMeetingTimer();
+        playUiSound('admit');
         updateControlButtons();
         renderParticipants();
       });
@@ -1425,6 +1426,7 @@
       state.socket.on('user-joined', ({ socketId, userData }) => {
         state.participants[socketId] = { ...userData, name: cleanName(userData.name), isLocal: false, iceState: 'connecting' };
         showToast(`${state.participants[socketId].name} đã tham gia phòng họp`);
+        playUiSound('admit');
         renderParticipants();
       });
 
@@ -1495,8 +1497,13 @@
       state.socket.on('user-state-updated', ({ socketId, state: partialState }) => {
         if (state.participants[socketId] && partialState && typeof partialState === 'object') {
           const p = state.participants[socketId];
+          const wasHandRaised = Boolean(p.hand);
           for (const k of ['audio', 'video', 'screen', 'hand']) {
             if (typeof partialState[k] === 'boolean') p[k] = partialState[k];
+          }
+          if (partialState.hand === true && !wasHandRaised) {
+            playUiSound('hand');
+            showToast(`✋ ${p.name} đang giơ tay phát biểu!`);
           }
           if (partialState.screen === true) state.activeScreenUserId = socketId;
           else if (partialState.screen === false && state.activeScreenUserId === socketId) state.activeScreenUserId = null;
@@ -1507,12 +1514,18 @@
       state.socket.on('chat-message', ({ senderId, senderName, text, image, time }) => {
         const isMe = senderId === state.socket.id;
         appendChatBubble(isMe ? 'Bạn' : cleanName(senderName), text, image, time, isMe);
-        if (!isMe && state.activeSideTab !== 'chat') {
-          document.getElementById('unreadBadge').classList.remove('hidden');
+        if (!isMe) {
+          playUiSound('chat');
+          if (state.activeSideTab !== 'chat') {
+            document.getElementById('unreadBadge').classList.remove('hidden');
+          }
         }
       });
 
-      state.socket.on('receive-reaction', ({ emoji }) => spawnFloatingReaction(emoji));
+      state.socket.on('receive-reaction', ({ emoji }) => {
+        playUiSound('reaction');
+        spawnFloatingReaction(emoji);
+      });
 
       state.socket.on('user-left', (socketId) => {
         const leftUser = state.participants[socketId];
@@ -1620,6 +1633,7 @@
       state.handRaised = !state.handRaised;
       state.participants[state.socket.id].hand = state.handRaised;
       state.socket.emit('update-state', { hand: state.handRaised });
+      if (state.handRaised) playUiSound('hand');
       updateControlButtons();
       renderParticipants();
     }
@@ -2019,22 +2033,62 @@
     // =========================================================================
     // QUẢN LÝ CUỘC HỌP, LÊN LỊCH, GOOGLE CALENDAR, THÔNG BÁO & PHÒNG CHỜ DUYỆT
     // =========================================================================
-    function playNotificationChime() {
+    let lastReactionSoundAt = 0;
+    function playUiSound(type = 'knock') {
+      if (!state.speakerOn) return;
+      if (type === 'reaction') {
+        const now = Date.now();
+        if (now - lastReactionSoundAt < 350) return; // chống ồn khi nhiều người thả cảm xúc liên tục
+        lastReactionSoundAt = now;
+      }
       try {
         const ctx = new (window.AudioContext || window.webkitAudioContext)();
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(660, ctx.currentTime);
-        osc.frequency.setValueAtTime(880, ctx.currentTime + 0.12);
-        gain.gain.setValueAtTime(0.18, ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start();
-        osc.stop(ctx.currentTime + 0.4);
-        setTimeout(() => ctx.close().catch(() => {}), 500);
+        const now = ctx.currentTime;
+        const playTone = (freq, startOffset, duration, vol = 0.14, wave = 'sine', endFreq = null) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = wave;
+          osc.frequency.setValueAtTime(freq, now + startOffset);
+          if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, now + startOffset + duration);
+          gain.gain.setValueAtTime(0.001, now + startOffset);
+          gain.gain.linearRampToValueAtTime(vol, now + startOffset + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + startOffset + duration);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + startOffset);
+          osc.stop(now + startOffset + duration + 0.02);
+        };
+
+        if (type === 'admit') {
+          // Chấp nhận / người mới vào phòng: 3 nốt đi lên vui tươi (C5 -> E5 -> G5)
+          playTone(523.25, 0, 0.14, 0.13);
+          playTone(659.25, 0.09, 0.14, 0.13);
+          playTone(783.99, 0.18, 0.22, 0.14);
+          setTimeout(() => ctx.close().catch(() => {}), 500);
+        } else if (type === 'hand') {
+          // Giơ tay phát biểu: 2 nốt sáng rõ (A5 -> C6)
+          playTone(880, 0, 0.12, 0.13, 'triangle');
+          playTone(1046.5, 0.1, 0.22, 0.14, 'triangle');
+          setTimeout(() => ctx.close().catch(() => {}), 420);
+        } else if (type === 'reaction') {
+          // Thả cảm xúc: tiếng "pop" vui tai
+          playTone(420, 0, 0.11, 0.11, 'sine', 780);
+          setTimeout(() => ctx.close().catch(() => {}), 220);
+        } else if (type === 'chat') {
+          // Tin nhắn mới: 1 tiếng ting nhẹ
+          playTone(740, 0, 0.14, 0.09, 'sine');
+          setTimeout(() => ctx.close().catch(() => {}), 240);
+        } else {
+          // Gõ cửa xin vào phòng / nhắc lịch: 2 nốt ấm (E5 -> A5)
+          playTone(659.25, 0, 0.15, 0.15);
+          playTone(880, 0.13, 0.25, 0.15);
+          setTimeout(() => ctx.close().catch(() => {}), 480);
+        }
       } catch (e) {}
+    }
+
+    function playNotificationChime() {
+      playUiSound('knock');
     }
 
     function returnToLobbyFromSocket() {
