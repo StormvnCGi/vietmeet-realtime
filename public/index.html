@@ -304,9 +304,15 @@
         Chưa vào phòng
       </div>
 
-      <button onclick="closeSettingsModal()" class="w-full py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-semibold rounded-xl transition">
-        Xong
-      </button>
+      <div class="flex gap-2">
+        <button onclick="reconnectAllAudio()" class="flex-1 py-2.5 bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-200 text-sm font-medium rounded-xl transition flex items-center justify-center gap-1.5">
+          <i data-lucide="refresh-cw" class="w-4 h-4 text-emerald-400"></i>
+          <span>Kết nối lại âm thanh</span>
+        </button>
+        <button onclick="closeSettingsModal()" class="flex-1 py-2.5 bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold rounded-xl transition">
+          Xong
+        </button>
+      </div>
     </div>
   </div>
 
@@ -323,27 +329,31 @@
     if (!window.lucide) window.lucide = { createIcons() {} };
     lucide.createIcons();
 
-    // =========================================================================
-    // DÁN USERNAME VÀ CREDENTIAL (PASSWORD) METERED CỦA BẠN VÀO 2 DÒNG DƯỚI ĐÂY
-    // =========================================================================
-    const TURN_USER = '00f5f5515e9bdaa60edc5201';
-    const TURN_PASS = 'FUjQXFYfQu9pzvEM';
-    // Chỉ thêm máy chủ TURN khi bạn đã dán thông tin thật (tránh lỗi ICE khi còn chữ mẫu).
-    const TURN_READY = !/DÁN_/.test(TURN_USER + TURN_PASS);
-
+    // Cấu hình STUN/TURN được tải tự động từ server (/api/ice-config) để không lộ key TURN trên client
     const RTC_CONFIG = {
       iceServers: [
         { urls: 'stun:stun.l.google.com:19302' },
-        { urls: 'stun:stun.relay.metered.ca:80' },
-        ...(TURN_READY ? [
-          { urls: 'turn:global.relay.metered.ca:80', username: TURN_USER, credential: TURN_PASS },
-          { urls: 'turn:global.relay.metered.ca:80?transport=tcp', username: TURN_USER, credential: TURN_PASS },
-          { urls: 'turn:global.relay.metered.ca:443', username: TURN_USER, credential: TURN_PASS },
-          { urls: 'turns:global.relay.metered.ca:443?transport=tcp', username: TURN_USER, credential: TURN_PASS }
-        ] : [])
+        { urls: 'stun:stun1.l.google.com:19302' }
       ],
       iceCandidatePoolSize: 10
     };
+
+    async function loadIceConfig() {
+      try {
+        const res = await fetch('/api/ice-config', { cache: 'no-store' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (Array.isArray(data.iceServers) && data.iceServers.length > 0) {
+          RTC_CONFIG.iceServers = data.iceServers;
+        }
+        state.turnConfigured = Boolean(data.turnConfigured);
+        state.iceSource = data.source || 'server';
+      } catch (e) {
+        state.turnConfigured = false;
+        state.iceSource = 'stun-fallback';
+      }
+      state.iceConfigLoaded = true;
+    }
 
     const MAX_NAME_LEN = 30;
     const MAX_IMAGE_CHARS = 600000;   // giữ dưới giới hạn 1 MB mặc định của socket.io
@@ -432,6 +442,9 @@
       videoTrack: null,
       dummyVideoTrack: null,
       screenTrack: null,
+      turnConfigured: false,
+      iceConfigLoaded: false,
+      iceSource: '',
       turnError: '',
       localPreviewStream: new MediaStream(),
       screenPreviewStream: null,
@@ -460,6 +473,7 @@
 
       state.dummyVideoTrack = createDummyVideoTrack();
       state.dummyAudioTrack = createDummyAudioTrack();
+      loadIceConfig();
       await initLocalDevices();
       await refreshMediaDevices();
 
@@ -491,10 +505,25 @@
       setTimeout(() => el.classList.add('opacity-0'), 3500);
     }
 
-    function copyInviteLink() {
+    async function copyInviteLink() {
       const roomCode = document.getElementById('roomCodeInput').value.trim() || state.roomId;
       const inviteUrl = `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(roomCode)}`;
-      navigator.clipboard.writeText(inviteUrl);
+      try {
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(inviteUrl);
+        } else {
+          throw new Error('no-clipboard-api');
+        }
+      } catch (e) {
+        const ta = document.createElement('textarea');
+        ta.value = inviteUrl;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); } catch (_) {}
+        ta.remove();
+      }
       showToast('Đã sao chép link mời! Nên mở bằng Chrome/Safari.');
     }
 
@@ -582,8 +611,25 @@
         peerSummaries.push(`${pc.iceConnectionState}${pairType ? `(${pairType})` : ''}`);
       }
       const iceInfo = peerSummaries.length ? peerSummaries.join(', ') : 'Chưa có peer';
-      const turnInfo = state.turnError ? ` | TURN lỗi: ${state.turnError}` : '';
-      el.textContent = `Mic: ${trackLabel} | Gửi đi: ${sentKB} KB | Nhận về: ${recvKB} KB | ICE: ${iceInfo}${turnInfo}`;
+      const turnStatus = state.turnError
+        ? ` | TURN lỗi: ${state.turnError}`
+        : (state.turnConfigured ? ` | TURN: OK (${state.iceSource})` : ' | ⚠️ Chưa cấu hình TURN trên server');
+      el.textContent = `Mic: ${trackLabel} | Gửi đi: ${sentKB} KB | Nhận về: ${recvKB} KB | ICE: ${iceInfo}${turnStatus}`;
+    }
+
+    async function reconnectAllAudio() {
+      unlockAllRemoteAudio();
+      state.turnError = '';
+      await loadIceConfig();
+      if (state.micOn && (!state.audioTrack || state.audioTrack.readyState !== 'live')) {
+        try { await startLocalAudio(state.selectedMicId); } catch (e) {}
+      }
+      await afterAudioChange();
+      for (const peerId of Object.keys(state.peers)) {
+        await restartIce(peerId);
+      }
+      updateDebugStatus();
+      showToast('Đã làm mới kết nối âm thanh & ICE!');
     }
 
     async function applySpeakerToElement(audioEl) {
@@ -866,6 +912,9 @@
       document.getElementById('lobbyScreen').classList.add('hidden');
       document.getElementById('meetingScreen').classList.remove('hidden');
       document.getElementById('headerRoomCode').textContent = room;
+
+      // Đảm bảo đã tải cấu hình STUN/TURN từ server trước khi tạo PeerConnection
+      if (!state.iceConfigLoaded) await loadIceConfig();
 
       startMeetingTimer();
       connectSignalingServer();
@@ -1658,6 +1707,10 @@
       }, 1000);
     }
 
+
+    window.addEventListener('beforeunload', () => {
+      if (state.socket?.connected) state.socket.disconnect();
+    });
 
     function leaveMeeting() {
       clearInterval(state.timerInterval);
