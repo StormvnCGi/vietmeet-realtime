@@ -313,9 +313,9 @@ async function getIceConfig() {
         ? result.iceServers
         : (result?.iceServers ? [result.iceServers] : []);
       if (cfServers.length > 0) {
-        const merged = [...DEFAULT_STUN_SERVERS, ...cfServers];
-        cfTurnCache = { expiresAt: Date.now() + 60 * 60 * 1000, iceServers: merged };
-        return { iceServers: merged, turnConfigured: true, source: 'cloudflare-turn' };
+        // Cloudflare đã trả sẵn cả STUN + TURN đầy đủ (UDP/TCP/TLS), không cần nhồi thêm STUN phụ làm chậm ICE
+        cfTurnCache = { expiresAt: Date.now() + 60 * 60 * 1000, iceServers: cfServers };
+        return { iceServers: cfServers, turnConfigured: true, source: 'cloudflare-turn' };
       }
     } catch (err) {
       console.error('[TURN] Lỗi gọi Cloudflare TURN API:', err.message);

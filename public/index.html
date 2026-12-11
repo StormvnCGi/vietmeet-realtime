@@ -488,7 +488,7 @@
     <img id="lightboxImg" src="" class="max-w-full max-h-full rounded-xl shadow-2xl object-contain" />
   </div>
 
-  <div id="remoteAudioContainer" class="fixed bottom-0 right-0 w-1 h-1 opacity-0 pointer-events-none overflow-hidden"></div>
+  <div id="remoteAudioContainer" class="fixed -left-[9999px] top-0 pointer-events-none"></div>
   <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 bg-gray-900/95 border border-gray-700 text-white text-xs sm:text-sm px-4 py-2 rounded-xl shadow-2xl opacity-0 pointer-events-none transition-opacity duration-300 z-50 text-center max-w-[90vw]"></div>
 
   <script>
@@ -502,7 +502,7 @@
         { urls: 'stun:stun.l.google.com:19302' },
         { urls: 'stun:stun1.l.google.com:19302' }
       ],
-      iceCandidatePoolSize: 10
+      iceCandidatePoolSize: 2
     };
 
     async function loadIceConfig() {
@@ -636,6 +636,7 @@
       timerInterval: null,
       analyzerCtx: null,
       analyzerInterval: null,
+      devicesReadyPromise: null,
       joinedOnce: false,
       cardCache: {}
     };
@@ -648,11 +649,12 @@
       updateInitials();
 
       state.dummyVideoTrack = createDummyVideoTrack();
-      state.dummyAudioTrack = createDummyAudioTrack();
+      // KHÔNG tạo dummyAudioTrack (AudioContext) sẵn khi tải trang để tránh chiếm phiên âm thanh trên điện thoại!
       await initManagerSession();
       loadIceConfig();
       await checkRoomMeetingInfo();
-      await initLocalDevices();
+      state.devicesReadyPromise = initLocalDevices();
+      await state.devicesReadyPromise;
       await refreshMediaDevices();
 
       // Kiểm tra nhắc lịch họp mỗi 30 giây cho Quản lý đang mở web
@@ -764,6 +766,12 @@
 
     function closeSettingsModal() {
       document.getElementById('settingsModal').classList.add('hidden');
+      stopLocalAudioAnalyzer();
+    }
+
+    function stopLocalAudioAnalyzer() {
+      if (state.analyzerInterval) { clearInterval(state.analyzerInterval); state.analyzerInterval = null; }
+      if (state.analyzerCtx) { state.analyzerCtx.close().catch(() => {}); state.analyzerCtx = null; }
     }
 
     async function updateDebugStatus() {
@@ -794,10 +802,14 @@
         peerSummaries.push(`${pc.iceConnectionState}${pairType ? `(${pairType})` : ''}`);
       }
       const iceInfo = peerSummaries.length ? peerSummaries.join(', ') : 'Chưa có peer';
+      const audioEls = Array.from(document.querySelectorAll('#remoteAudioContainer audio'));
+      const loaState = audioEls.length
+        ? audioEls.map(a => a.paused ? 'tạm dừng' : (a.muted ? 'tắt tiếng' : 'đang phát')).join(',')
+        : 'chưa có luồng';
       const turnStatus = state.turnError
         ? ` | TURN lỗi: ${state.turnError}`
         : (state.turnConfigured ? ` | TURN: OK (${state.iceSource})` : ' | ⚠️ Chưa cấu hình TURN trên server');
-      el.textContent = `Mic: ${trackLabel} | Gửi đi: ${sentKB} KB | Nhận về: ${recvKB} KB | ICE: ${iceInfo}${turnStatus}`;
+      el.textContent = `Mic: ${trackLabel} | Gửi đi: ${sentKB} KB | Nhận về: ${recvKB} KB | Loa: ${loaState} | ICE: ${iceInfo}${turnStatus}`;
     }
 
     async function reconnectAllAudio() {
@@ -817,7 +829,14 @@
 
     async function applySpeakerToElement(audioEl) {
       if (!audioEl || !state.selectedSpeakerId || typeof audioEl.setSinkId !== 'function') return;
-      try { await audioEl.setSinkId(state.selectedSpeakerId); } catch (e) {}
+      try {
+        await audioEl.setSinkId(state.selectedSpeakerId);
+      } catch (e) {
+        // Nếu thiết bị loa cũ đã rút ra -> tự quay về loa mặc định
+        state.selectedSpeakerId = '';
+        try { localStorage.removeItem('vietmeet_speaker_id'); } catch (_) {}
+        try { await audioEl.setSinkId(''); } catch (_) {}
+      }
     }
 
     async function changeSpeaker(deviceId) {
@@ -933,7 +952,9 @@
         renderParticipants();
       }
       updateLobbyButtons();
-      setupLocalAudioAnalyzer();
+      if (!document.getElementById('settingsModal').classList.contains('hidden')) {
+        setupLocalAudioAnalyzer();
+      }
       updateDebugStatus();
       if (state.speakerOn) unlockAllRemoteAudio();
     }
@@ -1020,7 +1041,6 @@
       }
 
       try { await startLocalAudio(state.selectedMicId); } catch (e) { state.micOn = false; }
-      if (state.micOn) setupLocalAudioAnalyzer();
 
       try { await startLocalVideo(state.selectedCamId); } catch (e) { state.camOn = false; }
       updateLobbyPreview();
@@ -1048,7 +1068,9 @@
         if (state.audioTrack) state.audioTrack.enabled = false;
         state.micOn = false;
       }
-      setupLocalAudioAnalyzer();
+      if (!document.getElementById('settingsModal').classList.contains('hidden')) {
+        setupLocalAudioAnalyzer();
+      }
       updateLobbyButtons();
     }
 
@@ -1094,6 +1116,10 @@
       try { localStorage.setItem('vietmeet_name', name); } catch (e) {}
 
       if (!state.iceConfigLoaded) await loadIceConfig();
+      // Đợi khởi tạo Micro/Camera ở sảnh hoàn tất để không gửi Offer rỗng khi vào phòng
+      if (state.devicesReadyPromise) {
+        try { await state.devicesReadyPromise; } catch (e) {}
+      }
       window.history.replaceState({}, '', `?room=${encodeURIComponent(room)}`);
 
       // Chỉ mở lại Micro nếu chưa có track đang sống (tránh mở trùng làm lỗi mic khi vào phòng)
@@ -1194,16 +1220,19 @@
         clearTimeout(pc._dcTimer);
         clearTimeout(pc._checkTimer);
         if (iceState === 'failed') {
-          restartIce(peerId);
+          if (String(state.socket?.id) > String(peerId)) restartIce(peerId);
         } else if (iceState === 'disconnected') {
-          // mạng chập chờn: chờ 4 giây, chưa tự hồi phục thì khởi động lại ICE
+          // Chỉ 1 bên (id lớn hơn) khởi động lại ICE để tránh 2 bên gửi Offer đụng nhau (glare)
           pc._dcTimer = setTimeout(() => {
-            if (state.peers[peerId] === pc && pc.iceConnectionState === 'disconnected') restartIce(peerId);
+            if (state.peers[peerId] === pc && pc.iceConnectionState === 'disconnected' && String(state.socket?.id) > String(peerId)) {
+              restartIce(peerId);
+            }
           }, 4000);
         } else if (iceState === 'checking') {
-          // nếu kẹt ở checking quá 12 giây (thường do khác mạng/NAT) -> khởi động lại ICE
           pc._checkTimer = setTimeout(() => {
-            if (state.peers[peerId] === pc && pc.iceConnectionState === 'checking') restartIce(peerId);
+            if (state.peers[peerId] === pc && pc.iceConnectionState === 'checking' && String(state.socket?.id) > String(peerId)) {
+              restartIce(peerId);
+            }
           }, 12000);
         } else if (iceState === 'connected' || iceState === 'completed') {
           const audioEl = document.getElementById(`audio-${peerId}`);
@@ -1233,7 +1262,7 @@
           audioEl.srcObject = audioStream;
           audioEl.volume = 1.0;
           audioEl.muted = !state.speakerOn;
-          applySpeakerToElement(audioEl);
+          await applySpeakerToElement(audioEl);
           playRemoteAudio(audioEl);
           event.track.onunmute = () => {
             if (state.peers[peerId] === pc && state.speakerOn) playRemoteAudio(audioEl);
@@ -1306,7 +1335,6 @@
         if (!state.timerInterval) startMeetingTimer();
         updateControlButtons();
         renderParticipants();
-        if (state.audioTrack) setupLocalAudioAnalyzer();
       });
 
       // Khách phải chờ Quản lý duyệt
