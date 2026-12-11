@@ -912,7 +912,8 @@
     }
 
     function getActiveOutgoingAudioTrack() {
-      if (state.micOn && state.audioTrack && state.audioTrack.readyState === 'live') return state.audioTrack;
+      // Giữ nguyên track thật kể cả khi đang tắt tiếng (enabled = false) để không làm đứt Audio Session trên iOS/Android/Bluetooth!
+      if (state.audioTrack && state.audioTrack.readyState === 'live') return state.audioTrack;
       if (!state.dummyAudioTrack || state.dummyAudioTrack.readyState !== 'live') {
         state.dummyAudioTrack = createDummyAudioTrack();
       }
@@ -934,6 +935,7 @@
       updateLobbyButtons();
       setupLocalAudioAnalyzer();
       updateDebugStatus();
+      if (state.speakerOn) unlockAllRemoteAudio();
     }
 
     async function changeMicrophone(deviceId) {
@@ -1035,12 +1037,18 @@
 
     async function toggleLobbyMic() {
       if (!state.micOn) {
-        try { await startLocalAudio(state.selectedMicId); setupLocalAudioAnalyzer(); }
-        catch (e) { showToast('Lỗi Micro: Hãy bấm nút Cài đặt để chọn thiết bị.'); return; }
+        if (state.audioTrack && state.audioTrack.readyState === 'live') {
+          state.audioTrack.enabled = true;
+          state.micOn = true;
+        } else {
+          try { await startLocalAudio(state.selectedMicId); }
+          catch (e) { showToast('Lỗi Micro: Hãy bấm nút Cài đặt để chọn thiết bị.'); return; }
+        }
       } else {
-        stopLocalAudio();
-        setupLocalAudioAnalyzer();
+        if (state.audioTrack) state.audioTrack.enabled = false;
+        state.micOn = false;
       }
+      setupLocalAudioAnalyzer();
       updateLobbyButtons();
     }
 
@@ -1530,10 +1538,17 @@
 
     async function toggleMic() {
       if (!state.micOn) {
-        try { await startLocalAudio(state.selectedMicId); }
-        catch (e) { showToast('Lỗi Micro: Bấm nút Cài đặt (bánh răng) để chọn Micro khác.'); return; }
+        if (state.audioTrack && state.audioTrack.readyState === 'live') {
+          state.audioTrack.enabled = true;
+          state.micOn = true;
+        } else {
+          try { await startLocalAudio(state.selectedMicId); }
+          catch (e) { showToast('Lỗi Micro: Bấm nút Cài đặt (bánh răng) để chọn Micro khác.'); return; }
+        }
       } else {
-        stopLocalAudio();
+        // Chỉ tắt tiếng bằng enabled = false (KHÔNG stop() track) để giữ nguyên phiên âm thanh trên điện thoại/Bluetooth -> vẫn nghe rõ người khác nói!
+        if (state.audioTrack) state.audioTrack.enabled = false;
+        state.micOn = false;
       }
       await afterAudioChange();
     }
