@@ -219,9 +219,23 @@
 
           <input id="canvasTextInput" type="text" maxlength="120" placeholder="Nhập chữ rồi nhấn Enter..." class="hidden absolute z-30 bg-gray-900/95 border-2 border-blue-500 rounded-lg px-2.5 py-1 text-sm font-semibold text-white shadow-2xl outline-none min-w-[160px] max-w-[280px]" />
 
+          <div id="textActionBar" class="hidden absolute z-30 flex items-center gap-1 bg-gray-900/95 border border-blue-500/60 rounded-lg px-1.5 py-1 shadow-xl">
+            <button type="button" onclick="editSelectedText()" class="px-2 py-0.5 text-[11px] font-semibold text-blue-300 hover:bg-blue-600/25 rounded transition flex items-center gap-1" title="Sửa chữ (Double-click hoặc Enter)">
+              <i data-lucide="pencil" class="w-3 h-3"></i>
+              <span>Sửa</span>
+            </button>
+            <button type="button" onclick="deleteSelectedText()" class="px-2 py-0.5 text-[11px] font-semibold text-red-300 hover:bg-red-600/25 rounded transition flex items-center gap-1" title="Xóa chữ (Delete)">
+              <i data-lucide="trash-2" class="w-3 h-3"></i>
+              <span>Xóa</span>
+            </button>
+          </div>
+
           <!-- Thanh công cụ vẽ nổi (Floating Drawing Toolbar) -->
           <div id="drawToolbar" class="hidden absolute bottom-2.5 left-1/2 -translate-x-1/2 z-20 max-w-[96%] overflow-x-auto no-scrollbar bg-gray-900/95 backdrop-blur-md border border-gray-700/80 rounded-2xl px-2.5 py-1.5 shadow-2xl flex items-center gap-1.5">
             <div class="flex items-center gap-1 shrink-0">
+              <button data-draw-tool="select" onclick="setDrawTool('select')" class="w-8 h-8 rounded-lg flex items-center justify-center transition bg-gray-800 text-gray-300 hover:bg-gray-700" title="Chọn & Kéo di chuyển / Sửa chữ">
+                <i data-lucide="mouse-pointer-2" class="w-4 h-4"></i>
+              </button>
               <button data-draw-tool="pen" onclick="setDrawTool('pen')" class="w-8 h-8 rounded-lg flex items-center justify-center transition bg-blue-600 text-white" title="Bút vẽ tự do">
                 <i data-lucide="pencil" class="w-4 h-4"></i>
               </button>
@@ -234,7 +248,7 @@
               <button data-draw-tool="rect" onclick="setDrawTool('rect')" class="w-8 h-8 rounded-lg flex items-center justify-center transition bg-gray-800 text-gray-300 hover:bg-gray-700" title="Khoanh khung">
                 <i data-lucide="square" class="w-4 h-4"></i>
               </button>
-              <button data-draw-tool="text" onclick="setDrawTool('text')" class="w-8 h-8 rounded-lg flex items-center justify-center transition bg-gray-800 text-gray-300 hover:bg-gray-700" title="Gõ chữ lên màn hình">
+              <button data-draw-tool="text" onclick="setDrawTool('text')" class="w-8 h-8 rounded-lg flex items-center justify-center transition bg-gray-800 text-gray-300 hover:bg-gray-700" title="Gõ / Sửa / Kéo di chuyển chữ">
                 <i data-lucide="type" class="w-4 h-4"></i>
               </button>
               <button data-draw-tool="laser" onclick="setDrawTool('laser')" class="w-8 h-8 rounded-lg flex items-center justify-center transition bg-gray-800 text-gray-300 hover:bg-gray-700" title="Đèn chỉ Laser (tự mờ)">
@@ -808,6 +822,10 @@
         laserStrokes: [],
         activeCursors: {},
         pendingTextPoint: null,
+        selectedStrokeId: null,
+        editingStrokeId: null,
+        draggingText: null,
+        lastTextClick: { strokeId: null, at: 0 },
         isDrawing: false,
         currentStroke: null,
         pendingPoints: [],
@@ -1835,14 +1853,36 @@
         const idx = state.draw.strokes.findIndex((s) => s.strokeId === strokeId);
         if (idx !== -1) {
           state.draw.strokes.splice(idx, 1);
+          if (state.draw.selectedStrokeId === strokeId) {
+            state.draw.selectedStrokeId = null;
+            positionTextActionBar();
+          }
           renderDrawCanvas();
         }
+      });
+
+      state.socket.on('draw-update', ({ strokeId, point, text, color, size } = {}) => {
+        if (!strokeId) return;
+        const target = state.draw.strokes.find((s) => s.strokeId === strokeId);
+        if (!target) return;
+        if (point && typeof point.x === 'number' && typeof point.y === 'number') {
+          target.points = [point];
+        }
+        if (typeof text === 'string' && text.trim()) target.text = text;
+        if (color) target.color = color;
+        if (size) target.size = size;
+        renderDrawCanvas();
+        positionTextActionBar();
       });
 
       state.socket.on('draw-clear', ({ clearedBy, silent } = {}) => {
         state.draw.strokes = [];
         state.draw.laserStrokes = [];
         state.draw.currentStroke = null;
+        state.draw.selectedStrokeId = null;
+        state.draw.editingStrokeId = null;
+        state.draw.draggingText = null;
+        positionTextActionBar();
         renderDrawCanvas();
         if (!silent && clearedBy) showToast(`🧹 ${cleanName(clearedBy)} đã xóa sạch nét vẽ`);
       });
@@ -1932,6 +1972,10 @@
         laserStrokes: [],
         activeCursors: {},
         pendingTextPoint: null,
+        selectedStrokeId: null,
+        editingStrokeId: null,
+        draggingText: null,
+        lastTextClick: { strokeId: null, at: 0 },
         isDrawing: false,
         currentStroke: null,
         pendingPoints: [],
@@ -1940,6 +1984,7 @@
       });
       document.getElementById('drawToolbar')?.classList.add('hidden');
       document.getElementById('canvasTextInput')?.classList.add('hidden');
+      document.getElementById('textActionBar')?.classList.add('hidden');
       renderDrawCanvas();
       document.getElementById('videoGrid').innerHTML = '';
     }
@@ -3229,8 +3274,20 @@
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
           e.preventDefault();
           undoMyStroke();
+        } else if ((e.key === 'Delete' || e.key === 'Backspace') && state.draw.selectedStrokeId) {
+          e.preventDefault();
+          deleteSelectedText();
+        } else if (e.key === 'Enter' && state.draw.selectedStrokeId) {
+          e.preventDefault();
+          editSelectedText();
         } else if (e.key === 'Escape') {
-          setDrawActive(false);
+          if (state.draw.selectedStrokeId) {
+            state.draw.selectedStrokeId = null;
+            positionTextActionBar();
+            renderDrawCanvas();
+          } else {
+            setDrawActive(false);
+          }
         }
       });
 
@@ -3283,6 +3340,7 @@
       }
       state.draw.canvasRect = rect;
       renderDrawCanvas();
+      positionTextActionBar();
     }
 
     function canIDraw() {
@@ -3336,9 +3394,16 @@
         canvas.classList.toggle('pointer-events-auto', want);
         canvas.classList.toggle('cursor-crosshair', want);
         canvas.style.touchAction = want ? 'none' : '';
+        if (!want) canvas.style.cursor = '';
       }
       if (toolbar) toolbar.classList.toggle('hidden', !want);
-      if (!want) cancelCanvasText();
+      if (!want) {
+        state.draw.selectedStrokeId = null;
+        state.draw.draggingText = null;
+        cancelCanvasText();
+        positionTextActionBar();
+        renderDrawCanvas();
+      }
 
       updateControlButtons();
       updateDrawToolbarUI();
@@ -3347,16 +3412,39 @@
     function setDrawTool(tool) {
       state.draw.tool = tool;
       if (tool !== 'text') cancelCanvasText();
+      if (tool !== 'text' && tool !== 'select' && state.draw.selectedStrokeId) {
+        state.draw.selectedStrokeId = null;
+        positionTextActionBar();
+        renderDrawCanvas();
+      }
       updateDrawToolbarUI();
     }
 
     function setDrawColor(color) {
       state.draw.color = color;
+      if (state.draw.selectedStrokeId) {
+        const s = state.draw.strokes.find((x) => x.strokeId === state.draw.selectedStrokeId && x.tool === 'text');
+        if (s && s.color !== color) {
+          s.color = color;
+          if (state.socket) state.socket.emit('draw-update', { strokeId: s.strokeId, color });
+          renderDrawCanvas();
+          positionTextActionBar();
+        }
+      }
       updateDrawToolbarUI();
     }
 
     function setDrawSize(size) {
       state.draw.size = size;
+      if (state.draw.selectedStrokeId) {
+        const s = state.draw.strokes.find((x) => x.strokeId === state.draw.selectedStrokeId && x.tool === 'text');
+        if (s && s.size !== size) {
+          s.size = size;
+          if (state.socket) state.socket.emit('draw-update', { strokeId: s.strokeId, size });
+          renderDrawCanvas();
+          positionTextActionBar();
+        }
+      }
       updateDrawToolbarUI();
     }
 
@@ -3435,6 +3523,10 @@
       state.draw.strokes = [];
       state.draw.laserStrokes = [];
       state.draw.currentStroke = null;
+      state.draw.selectedStrokeId = null;
+      state.draw.editingStrokeId = null;
+      state.draw.draggingText = null;
+      positionTextActionBar();
       renderDrawCanvas();
       if (state.socket) state.socket.emit('draw-clear');
     }
@@ -3457,14 +3549,131 @@
       };
     }
 
+    function getTextStrokeBox(ctx, stroke, w, h) {
+      if (!stroke || stroke.tool !== 'text' || !stroke.text || !stroke.points?.length) return null;
+      const fontSize = Math.max(14, Math.round((stroke.size || 6) * 3.4 * (w / 1000)));
+      ctx.save();
+      ctx.font = `700 ${fontSize}px Inter, sans-serif`;
+      const tw = ctx.measureText(stroke.text).width;
+      ctx.restore();
+      const pad = 6;
+      return {
+        x: stroke.points[0].x * w - pad,
+        y: stroke.points[0].y * h - pad,
+        width: tw + pad * 2,
+        height: fontSize * 1.15 + pad * 2
+      };
+    }
+
+    function hitTestTextStroke(nx, ny) {
+      const canvas = document.getElementById('drawCanvas');
+      if (!canvas) return null;
+      const ctx = canvas.getContext('2d');
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = canvas.width / dpr;
+      const h = canvas.height / dpr;
+      if (!ctx || w <= 0 || h <= 0) return null;
+
+      const px = nx * w;
+      const py = ny * h;
+      for (let i = state.draw.strokes.length - 1; i >= 0; i--) {
+        const s = state.draw.strokes[i];
+        if (s.tool !== 'text') continue;
+        const box = getTextStrokeBox(ctx, s, w, h);
+        if (box && px >= box.x && px <= box.x + box.width && py >= box.y && py <= box.y + box.height) {
+          return s;
+        }
+      }
+      return null;
+    }
+
+    function positionTextActionBar() {
+      const bar = document.getElementById('textActionBar');
+      const stage = document.getElementById('stageContainer');
+      const canvas = document.getElementById('drawCanvas');
+      const rect = state.draw.canvasRect;
+      if (!bar || !stage || !canvas) return;
+
+      if (!state.draw.active || !state.draw.selectedStrokeId || state.draw.editingStrokeId || state.draw.draggingText || !rect || rect.width <= 0) {
+        bar.classList.add('hidden');
+        return;
+      }
+
+      const stroke = state.draw.strokes.find((s) => s.strokeId === state.draw.selectedStrokeId && s.tool === 'text');
+      if (!stroke) {
+        state.draw.selectedStrokeId = null;
+        bar.classList.add('hidden');
+        return;
+      }
+
+      const ctx = canvas.getContext('2d');
+      const box = ctx ? getTextStrokeBox(ctx, stroke, rect.width, rect.height) : null;
+      if (!box) {
+        bar.classList.add('hidden');
+        return;
+      }
+
+      const left = Math.max(8, Math.min(stage.clientWidth - 135, rect.left + box.x));
+      let top = rect.top + box.y - 36;
+      if (top < 42) top = Math.min(stage.clientHeight - 40, rect.top + box.y + box.height + 6);
+      bar.style.left = `${left}px`;
+      bar.style.top = `${top}px`;
+      bar.classList.remove('hidden');
+    }
+
+    function editSelectedText() {
+      if (!canIDraw() || !state.draw.selectedStrokeId) return;
+      const stroke = state.draw.strokes.find((s) => s.strokeId === state.draw.selectedStrokeId && s.tool === 'text');
+      if (!stroke || !stroke.points?.length) return;
+      openCanvasTextInput(stroke.points[0], stroke);
+    }
+
+    function deleteSelectedText() {
+      if (!canIDraw() || !state.draw.selectedStrokeId) return;
+      deleteTextStrokeById(state.draw.selectedStrokeId);
+    }
+
+    function deleteTextStrokeById(strokeId) {
+      const idx = state.draw.strokes.findIndex((s) => s.strokeId === strokeId);
+      if (idx === -1) return;
+      state.draw.strokes.splice(idx, 1);
+      if (state.draw.selectedStrokeId === strokeId) state.draw.selectedStrokeId = null;
+      if (state.draw.editingStrokeId === strokeId) state.draw.editingStrokeId = null;
+      positionTextActionBar();
+      renderDrawCanvas();
+      if (state.socket) state.socket.emit('draw-delete', { strokeId });
+    }
+
     function onCanvasPointerDown(e) {
-      if (!state.draw.active || !canIDraw() || e.button > 0) return;
+      if (!state.draw.active || !canIDraw() || (e.pointerType === 'mouse' && e.button !== 0)) return;
       const pt = getNormalizedCanvasPoint(e);
       if (!pt) return;
       e.preventDefault();
 
-      if (state.draw.tool === 'text') {
-        openCanvasTextInput(pt);
+      if (state.draw.tool === 'text' || state.draw.tool === 'select') {
+        const hit = hitTestTextStroke(pt.x, pt.y);
+        if (hit) {
+          state.draw.selectedStrokeId = hit.strokeId;
+          state.draw.draggingText = {
+            strokeId: hit.strokeId,
+            offsetX: pt.x - hit.points[0].x,
+            offsetY: pt.y - hit.points[0].y,
+            startClientX: e.clientX,
+            startClientY: e.clientY,
+            moved: false,
+            lastEmitAt: 0
+          };
+          try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) {}
+          positionTextActionBar();
+          renderDrawCanvas();
+          return;
+        }
+        state.draw.selectedStrokeId = null;
+        positionTextActionBar();
+        renderDrawCanvas();
+        if (state.draw.tool === 'text') {
+          openCanvasTextInput(pt, null);
+        }
         return;
       }
 
@@ -3509,8 +3718,41 @@
     }
 
     function onCanvasPointerMove(e) {
-      if (!state.draw.isDrawing || !state.draw.currentStroke) return;
       const pt = getNormalizedCanvasPoint(e);
+      if (state.draw.draggingText) {
+        if (!pt) return;
+        e.preventDefault();
+        const drag = state.draw.draggingText;
+        if (!drag.moved && Math.hypot(e.clientX - drag.startClientX, e.clientY - drag.startClientY) > 3) {
+          drag.moved = true;
+          positionTextActionBar();
+        }
+        const target = state.draw.strokes.find((s) => s.strokeId === drag.strokeId);
+        if (target && drag.moved) {
+          const clamp01 = (v) => Math.max(0, Math.min(0.96, v));
+          const round4 = (v) => Math.round(v * 10000) / 10000;
+          const nx = round4(clamp01(pt.x - drag.offsetX));
+          const ny = round4(clamp01(pt.y - drag.offsetY));
+          target.points = [{ x: nx, y: ny }];
+          const now = Date.now();
+          if (state.socket && now - drag.lastEmitAt >= 40) {
+            drag.lastEmitAt = now;
+            state.socket.emit('draw-update', { strokeId: target.strokeId, point: target.points[0] });
+          }
+          renderDrawCanvas();
+        }
+        return;
+      }
+
+      if (!state.draw.isDrawing && state.draw.active && (state.draw.tool === 'text' || state.draw.tool === 'select')) {
+        const canvas = document.getElementById('drawCanvas');
+        if (canvas && pt) {
+          const hit = hitTestTextStroke(pt.x, pt.y);
+          canvas.style.cursor = hit ? 'move' : (state.draw.tool === 'text' ? 'text' : 'default');
+        }
+      }
+
+      if (!state.draw.isDrawing || !state.draw.currentStroke) return;
       if (!pt) return;
       e.preventDefault();
 
@@ -3549,6 +3791,28 @@
     }
 
     function onCanvasPointerUp(e) {
+      if (state.draw.draggingText) {
+        const drag = state.draw.draggingText;
+        state.draw.draggingText = null;
+        try { e.currentTarget.releasePointerCapture(e.pointerId); } catch (_) {}
+        const target = state.draw.strokes.find((s) => s.strokeId === drag.strokeId);
+        if (drag.moved && target && state.socket) {
+          state.socket.emit('draw-update', { strokeId: target.strokeId, point: target.points[0] });
+        } else if (!drag.moved && target) {
+          const now = Date.now();
+          const isDoubleClick = state.draw.lastTextClick.strokeId === target.strokeId && (now - state.draw.lastTextClick.at) < 380;
+          state.draw.lastTextClick = { strokeId: target.strokeId, at: now };
+          if (isDoubleClick) {
+            state.draw.lastTextClick = { strokeId: null, at: 0 };
+            openCanvasTextInput(target.points[0], target);
+            return;
+          }
+        }
+        positionTextActionBar();
+        renderDrawCanvas();
+        return;
+      }
+
       if (!state.draw.isDrawing || !state.draw.currentStroke) return;
       const pt = getNormalizedCanvasPoint(e);
       try { e.currentTarget.releasePointerCapture(e.pointerId); } catch (_) {}
@@ -3629,7 +3893,21 @@
       }
 
       for (const stroke of state.draw.strokes) {
+        if (stroke.strokeId === state.draw.editingStrokeId) continue;
         drawSingleStroke(ctx, stroke, w, h, 1);
+      }
+
+      if (state.draw.active && state.draw.selectedStrokeId && !state.draw.editingStrokeId) {
+        const sel = state.draw.strokes.find((s) => s.strokeId === state.draw.selectedStrokeId && s.tool === 'text');
+        const box = sel ? getTextStrokeBox(ctx, sel, w, h) : null;
+        if (box) {
+          ctx.save();
+          ctx.strokeStyle = '#38bdf8';
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([5, 4]);
+          ctx.strokeRect(box.x, box.y, box.width, box.height);
+          ctx.restore();
+        }
       }
 
       const now = performance.now();
@@ -3765,41 +4043,76 @@
       ctx.restore();
     }
 
-    function openCanvasTextInput(pt) {
+    function openCanvasTextInput(pt, existingStroke = null) {
       const input = document.getElementById('canvasTextInput');
       const stage = document.getElementById('stageContainer');
       const rect = state.draw.canvasRect;
       if (!input || !stage || !rect || rect.width <= 0) return;
 
       state.draw.pendingTextPoint = pt;
+      state.draw.editingStrokeId = existingStroke ? existingStroke.strokeId : null;
+      document.getElementById('textActionBar')?.classList.add('hidden');
       const rawLeft = rect.left + pt.x * rect.width;
       const rawTop = rect.top + pt.y * rect.height;
       const maxLeft = Math.max(8, stage.clientWidth - 190);
       const maxTop = Math.max(8, stage.clientHeight - 46);
       input.style.left = `${Math.max(8, Math.min(maxLeft, rawLeft))}px`;
       input.style.top = `${Math.max(8, Math.min(maxTop, rawTop))}px`;
-      input.style.color = state.draw.color === '#111827' ? '#ffffff' : state.draw.color;
-      input.value = '';
+      const activeColor = existingStroke ? existingStroke.color : state.draw.color;
+      input.style.color = activeColor === '#111827' ? '#ffffff' : activeColor;
+      input.value = existingStroke ? existingStroke.text : '';
       input.classList.remove('hidden');
-      setTimeout(() => input.focus(), 10);
+      renderDrawCanvas();
+      setTimeout(() => {
+        input.focus();
+        if (existingStroke) input.select();
+      }, 10);
     }
 
     function cancelCanvasText() {
       const input = document.getElementById('canvasTextInput');
       state.draw.pendingTextPoint = null;
+      state.draw.editingStrokeId = null;
       if (input) {
         input.value = '';
         input.classList.add('hidden');
       }
+      renderDrawCanvas();
+      positionTextActionBar();
     }
 
     function commitCanvasText() {
       const input = document.getElementById('canvasTextInput');
       const pt = state.draw.pendingTextPoint;
+      const editingId = state.draw.editingStrokeId;
       if (!input || !pt) return;
       const text = input.value.replace(/[\u0000-\u001f]/g, '').trim().slice(0, 120);
-      cancelCanvasText();
-      if (!text) return;
+      state.draw.pendingTextPoint = null;
+      state.draw.editingStrokeId = null;
+      input.value = '';
+      input.classList.add('hidden');
+
+      if (editingId) {
+        if (!text) {
+          deleteTextStrokeById(editingId);
+          return;
+        }
+        const existing = state.draw.strokes.find((s) => s.strokeId === editingId);
+        if (existing) {
+          existing.text = text;
+          state.draw.selectedStrokeId = editingId;
+          if (state.socket) state.socket.emit('draw-update', { strokeId: editingId, text });
+          renderDrawCanvas();
+          positionTextActionBar();
+          return;
+        }
+      }
+
+      if (!text) {
+        renderDrawCanvas();
+        positionTextActionBar();
+        return;
+      }
 
       const strokeId = `${state.socket?.id || 'local'}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
       const stroke = {
@@ -3814,6 +4127,7 @@
       };
       state.draw.strokes.push(stroke);
       if (state.draw.strokes.length > 300) state.draw.strokes.shift();
+      state.draw.selectedStrokeId = strokeId;
       if (state.socket) {
         state.socket.emit('draw-start', {
           strokeId,
@@ -3825,6 +4139,7 @@
         });
       }
       renderDrawCanvas();
+      positionTextActionBar();
     }
 
     // =========================================================================

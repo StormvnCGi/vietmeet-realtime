@@ -1142,6 +1142,50 @@ io.on('connection', (socket) => {
     io.to(roomId).emit('draw-undo', { strokeId: removed.strokeId, authorId: socket.id });
   });
 
+  socket.on('draw-update', (data = {}) => {
+    if (!canSocketDraw(socket)) return;
+    const roomId = socket.roomId;
+    const strokeId = sanitizeStrokeId(data.strokeId);
+    const drawState = roomDrawings[roomId];
+    const stored = drawState?.strokes.find((s) => s.strokeId === strokeId && s.tool === 'text');
+    if (!stored) return;
+
+    if (data.point) {
+      const pt = sanitizeDrawPoint(data.point);
+      if (pt) stored.points = [pt];
+    }
+    if (typeof data.text === 'string') {
+      const cleanText = data.text.replace(/[\u0000-\u001f]/g, '').trim().slice(0, 120);
+      if (cleanText) stored.text = cleanText;
+    }
+    if (HEX_COLOR_RE.test(data.color)) {
+      stored.color = data.color;
+    }
+    if (data.size !== undefined) {
+      stored.size = Math.max(1, Math.min(20, Number(data.size) || stored.size));
+    }
+
+    socket.to(roomId).emit('draw-update', {
+      strokeId,
+      point: stored.points[0],
+      text: stored.text,
+      color: stored.color,
+      size: stored.size
+    });
+  });
+
+  socket.on('draw-delete', ({ strokeId } = {}) => {
+    if (!canSocketDraw(socket)) return;
+    const roomId = socket.roomId;
+    const drawState = roomDrawings[roomId];
+    if (!drawState || !drawState.strokes.length) return;
+    const wantedId = sanitizeStrokeId(strokeId);
+    const idx = drawState.strokes.findIndex((s) => s.strokeId === wantedId);
+    if (idx === -1) return;
+    const [removed] = drawState.strokes.splice(idx, 1);
+    io.to(roomId).emit('draw-undo', { strokeId: removed.strokeId, authorId: socket.id });
+  });
+
   socket.on('draw-clear', () => {
     if (!canSocketDraw(socket)) return;
     const roomId = socket.roomId;
