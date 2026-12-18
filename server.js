@@ -399,8 +399,50 @@ app.get('/health', (req, res) => {
   });
 });
 
+// Giới hạn số lần đăng nhập sai theo IP (chống dò mật khẩu)
+const loginAttempts = new Map();
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const MAX_LOGIN_ATTEMPTS = 10;
+
+function getClientIp(req) {
+  return String(req.ip || req.socket?.remoteAddress || 'unknown');
+}
+
+function isLoginRateLimited(ip) {
+  const rec = loginAttempts.get(ip);
+  if (!rec) return false;
+  if (Date.now() > rec.resetAt) {
+    loginAttempts.delete(ip);
+    return false;
+  }
+  return rec.count >= MAX_LOGIN_ATTEMPTS;
+}
+
+function recordFailedLogin(ip) {
+  const now = Date.now();
+  if (loginAttempts.size > 500) {
+    for (const [k, v] of loginAttempts.entries()) {
+      if (now > v.resetAt) loginAttempts.delete(k);
+    }
+  }
+  const cur = loginAttempts.get(ip);
+  if (!cur || now > cur.resetAt) {
+    loginAttempts.set(ip, { count: 1, resetAt: now + LOGIN_WINDOW_MS });
+  } else {
+    cur.count += 1;
+  }
+}
+
+function clearFailedLogin(ip) {
+  loginAttempts.delete(ip);
+}
+
 // Đăng nhập Quản lý / Admin
 app.post('/api/auth/login', async (req, res) => {
+  const ip = getClientIp(req);
+  if (isLoginRateLimited(ip)) {
+    return res.status(429).json({ error: 'Bạn đã nhập sai quá nhiều lần. Vui lòng thử lại sau 15 phút.' });
+  }
   try {
     const username = String(req.body?.username || '').trim().toLowerCase();
     const password = String(req.body?.password || '');
@@ -410,6 +452,7 @@ app.post('/api/auth/login', async (req, res) => {
 
     // Kiểm tra Admin chính cấu hình trong biến môi trường trước
     if (username === ADMIN_USERNAME && password === ADMIN_PASSWORD) {
+      clearFailedLogin(ip);
       const token = signToken({ username: ADMIN_USERNAME, displayName: 'Admin chính', role: 'admin' });
       return res.json({
         token,
@@ -419,9 +462,11 @@ app.post('/api/auth/login', async (req, res) => {
 
     const manager = await db.findManagerByUsername(username);
     if (!manager || !verifyPassword(password, manager.password_hash)) {
+      recordFailedLogin(ip);
       return res.status(401).json({ error: 'Sai tên đăng nhập hoặc mật khẩu.' });
     }
 
+    clearFailedLogin(ip);
     const token = signToken({
       username: manager.username,
       displayName: manager.display_name,
@@ -557,6 +602,7 @@ app.post('/api/meetings/:roomCode/end', requireManager, async (req, res) => {
     io.to(`watch:${code}`).emit('meeting-status-changed', { roomCode: code, status: 'ended', meeting: updated });
     delete waitingRooms[code];
     delete roomDrawings[code];
+    delete roomLocks[code];
     res.json({ meeting: updated });
   } catch (err) {
     res.status(500).json({ error: 'Không kết thúc được cuộc họp.' });
@@ -570,6 +616,7 @@ app.delete('/api/meetings/:roomCode', requireManager, async (req, res) => {
     io.to(code).emit('meeting-ended', { roomCode: code, message: 'Cuộc họp đã bị xóa.' });
     delete waitingRooms[code];
     delete roomDrawings[code];
+    delete roomLocks[code];
     res.json({ ok: true });
   } catch (err) {
     res.status(500).json({ error: 'Không xóa được cuộc họp.' });
@@ -609,10 +656,12 @@ const rooms = {};
 const waitingRooms = {};
 // roomDrawings: { roomId: { whiteboardOpen: boolean, lockedByHost: boolean, strokes: Array } }
 const roomDrawings = {};
+// roomLocks: { roomId: boolean }
+const roomLocks = {};
 
 const MAX_STROKES_PER_ROOM = 300;
 const MAX_POINTS_PER_STROKE = 600;
-const ALLOWED_DRAW_TOOLS = new Set(['pen', 'line', 'arrow', 'rect', 'laser']);
+const ALLOWED_DRAW_TOOLS = new Set(['pen', 'line', 'arrow', 'rect', 'laser', 'text']);
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
 function getRoomDrawState(roomId) {
@@ -669,6 +718,7 @@ function admitSocketToRoom(socket, roomId, userData, isHost) {
     if (Object.keys(rooms[prevRoom]).length === 0) {
       delete rooms[prevRoom];
       delete roomDrawings[prevRoom];
+      delete roomLocks[prevRoom];
     }
     else socket.to(prevRoom).emit('user-left', socket.id);
   }
@@ -699,7 +749,8 @@ function admitSocketToRoom(socket, roomId, userData, isHost) {
   socket.emit('admit-granted', {
     roomId,
     isHost: Boolean(isHost),
-    existingUsers
+    existingUsers,
+    roomLocked: Boolean(roomLocks[roomId])
   });
   socket.emit('existing-users', existingUsers);
 
@@ -769,6 +820,14 @@ io.on('connection', (socket) => {
         return;
       }
 
+      if (roomLocks[roomId]) {
+        socket.emit('join-denied', {
+          code: 'locked',
+          message: 'Chủ phòng đã khóa phòng họp, hiện không nhận thêm thành viên.'
+        });
+        return;
+      }
+
       // Phòng đang mở & yêu cầu quản lý duyệt
       if (meeting.require_approval) {
         if (!waitingRooms[roomId]) waitingRooms[roomId] = {};
@@ -795,6 +854,13 @@ io.on('connection', (socket) => {
     }
 
     // Phòng tự do không qua lịch: nếu là quản lý thì làm host, khách vẫn vào bình thường
+    if (!manager && roomLocks[roomId]) {
+      socket.emit('join-denied', {
+        code: 'locked',
+        message: 'Chủ phòng đã khóa phòng họp, hiện không nhận thêm thành viên.'
+      });
+      return;
+    }
     admitSocketToRoom(socket, roomId, userData, Boolean(manager));
   });
 
@@ -835,6 +901,59 @@ io.on('connection', (socket) => {
         admitSocketToRoom(guestSocket, roomId, guestInfo, false);
       }
     }
+  });
+
+  // Quản lý điều phối phòng: Tắt mic 1 người, Tắt mic tất cả, Mời rời phòng, Khóa/Mở phòng
+  socket.on('host-mute-peer', ({ targetSocketId } = {}) => {
+    if (!socket.isHost || !isPeerInSameRoom(socket, targetSocketId)) return;
+    io.to(targetSocketId).emit('force-muted', {
+      byName: rooms[socket.roomId][socket.id].name,
+      all: false
+    });
+  });
+
+  socket.on('host-mute-all', () => {
+    const roomId = socket.roomId;
+    if (!socket.isHost || !roomId || !rooms[roomId]?.[socket.id]) return;
+    socket.to(roomId).emit('force-muted', {
+      byName: rooms[roomId][socket.id].name,
+      all: true
+    });
+  });
+
+  socket.on('host-kick-peer', ({ targetSocketId } = {}) => {
+    if (!socket.isHost || !isPeerInSameRoom(socket, targetSocketId) || targetSocketId === socket.id) return;
+    const roomId = socket.roomId;
+    const wasSharing = Boolean(rooms[roomId][targetSocketId]?.screen);
+    const targetSocket = io.sockets.sockets.get(targetSocketId);
+
+    io.to(targetSocketId).emit('kicked-from-room', {
+      byName: rooms[roomId][socket.id].name,
+      message: 'Chủ phòng đã mời bạn rời khỏi cuộc họp.'
+    });
+
+    delete rooms[roomId][targetSocketId];
+    if (targetSocket) {
+      targetSocket.leave(roomId);
+      targetSocket.roomId = null;
+      targetSocket.isHost = false;
+    }
+
+    io.to(roomId).emit('user-left', targetSocketId);
+    if (wasSharing && roomDrawings[roomId] && !roomDrawings[roomId].whiteboardOpen) {
+      roomDrawings[roomId].strokes = [];
+      io.to(roomId).emit('draw-clear', { silent: true });
+    }
+  });
+
+  socket.on('host-lock-room', ({ locked } = {}) => {
+    const roomId = socket.roomId;
+    if (!socket.isHost || !roomId || !rooms[roomId]?.[socket.id]) return;
+    roomLocks[roomId] = Boolean(locked);
+    io.to(roomId).emit('room-lock-changed', {
+      locked: roomLocks[roomId],
+      byName: rooms[roomId][socket.id].name
+    });
   });
 
   // 2. Chuyển tiếp tín hiệu WebRTC (chỉ trong cùng phòng đã được duyệt vào)
@@ -931,6 +1050,11 @@ io.on('connection', (socket) => {
       size,
       points: [pt]
     };
+    if (tool === 'text') {
+      const cleanText = String(data.text || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 120);
+      if (!cleanText) return;
+      stroke.text = cleanText;
+    }
 
     if (tool !== 'laser') {
       const drawState = getRoomDrawState(roomId);
@@ -1067,6 +1191,7 @@ io.on('connection', (socket) => {
       if (Object.keys(rooms[roomId]).length === 0) {
         delete rooms[roomId];
         delete roomDrawings[roomId];
+        delete roomLocks[roomId];
       } else {
         socket.to(roomId).emit('user-left', socket.id);
         if (wasSharing && roomDrawings[roomId] && !roomDrawings[roomId].whiteboardOpen) {

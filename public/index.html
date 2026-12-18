@@ -140,6 +140,13 @@
         </button>
       </div>
       <div class="flex items-center gap-1.5 sm:gap-2.5 text-xs text-gray-400 shrink-0">
+        <span id="recordingBadge" class="hidden flex items-center gap-1.5 bg-red-600/25 border border-red-500/50 text-red-300 px-2 py-1 rounded-md font-mono font-semibold whitespace-nowrap">
+          <span class="w-2 h-2 rounded-full bg-red-500 animate-pulse"></span>
+          <span id="recordingTimer">REC 00:00</span>
+        </span>
+        <span id="roomLockedBadge" class="hidden bg-amber-500/20 border border-amber-500/40 text-amber-300 px-2 py-1 rounded-md font-medium whitespace-nowrap">
+          🔒 Đã khóa
+        </span>
         <button id="endMeetingHostBtn" onclick="endCurrentMeetingAsHost()" class="hidden bg-red-600/20 hover:bg-red-600/30 text-red-300 border border-red-500/40 px-2.5 py-1 rounded-md font-medium whitespace-nowrap transition">
           Kết thúc phòng
         </button>
@@ -192,6 +199,15 @@
               <i data-lucide="pen-tool" class="w-3.5 h-3.5"></i>
               <span id="stageDrawToggleLabel">Bút vẽ</span>
             </button>
+            <button id="stageSnapshotBtn" onclick="captureStageSnapshot(false)" class="bg-gray-900/85 hover:bg-gray-800 border border-gray-700/70 text-gray-200 text-xs font-semibold p-1.5 rounded-lg shadow-lg transition flex items-center justify-center" title="Chụp ảnh màn hình & nét vẽ (tải PNG)">
+              <i data-lucide="camera" class="w-3.5 h-3.5"></i>
+            </button>
+            <button id="stageFullscreenBtn" onclick="toggleStageFullscreen()" class="bg-gray-900/85 hover:bg-gray-800 border border-gray-700/70 text-gray-200 text-xs font-semibold p-1.5 rounded-lg shadow-lg transition flex items-center justify-center" title="Phóng to toàn màn hình">
+              <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
+            </button>
+            <button id="unpinOverlayBtn" onclick="unpinParticipant()" class="hidden bg-gray-900/85 hover:bg-gray-800 border border-gray-700/70 text-blue-300 text-xs font-semibold px-2.5 py-1 rounded-lg shadow-lg transition">
+              Bỏ ghim
+            </button>
             <button id="closeWhiteboardBtn" onclick="closeSharedWhiteboard()" class="hidden bg-gray-900/85 hover:bg-gray-800 border border-gray-700/70 text-gray-200 text-xs font-semibold px-2.5 py-1 rounded-lg shadow-lg transition flex items-center gap-1" title="Đóng bảng trắng">
               <i data-lucide="x" class="w-3.5 h-3.5"></i>
               <span>Đóng bảng</span>
@@ -200,6 +216,8 @@
               Dừng chia sẻ
             </button>
           </div>
+
+          <input id="canvasTextInput" type="text" maxlength="120" placeholder="Nhập chữ rồi nhấn Enter..." class="hidden absolute z-30 bg-gray-900/95 border-2 border-blue-500 rounded-lg px-2.5 py-1 text-sm font-semibold text-white shadow-2xl outline-none min-w-[160px] max-w-[280px]" />
 
           <!-- Thanh công cụ vẽ nổi (Floating Drawing Toolbar) -->
           <div id="drawToolbar" class="hidden absolute bottom-2.5 left-1/2 -translate-x-1/2 z-20 max-w-[96%] overflow-x-auto no-scrollbar bg-gray-900/95 backdrop-blur-md border border-gray-700/80 rounded-2xl px-2.5 py-1.5 shadow-2xl flex items-center gap-1.5">
@@ -215,6 +233,9 @@
               </button>
               <button data-draw-tool="rect" onclick="setDrawTool('rect')" class="w-8 h-8 rounded-lg flex items-center justify-center transition bg-gray-800 text-gray-300 hover:bg-gray-700" title="Khoanh khung">
                 <i data-lucide="square" class="w-4 h-4"></i>
+              </button>
+              <button data-draw-tool="text" onclick="setDrawTool('text')" class="w-8 h-8 rounded-lg flex items-center justify-center transition bg-gray-800 text-gray-300 hover:bg-gray-700" title="Gõ chữ lên màn hình">
+                <i data-lucide="type" class="w-4 h-4"></i>
               </button>
               <button data-draw-tool="laser" onclick="setDrawTool('laser')" class="w-8 h-8 rounded-lg flex items-center justify-center transition bg-gray-800 text-gray-300 hover:bg-gray-700" title="Đèn chỉ Laser (tự mờ)">
                 <i data-lucide="sparkles" class="w-4 h-4"></i>
@@ -256,6 +277,12 @@
               <button onclick="clearAllDrawings()" class="h-8 px-2.5 rounded-lg bg-red-600/20 hover:bg-red-600/35 border border-red-500/40 text-red-300 text-xs font-semibold flex items-center gap-1 transition whitespace-nowrap" title="Xóa sạch toàn bộ nét vẽ của mọi người">
                 <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                 <span>Xóa sạch</span>
+              </button>
+              <button onclick="captureStageSnapshot(true)" class="w-8 h-8 rounded-lg bg-blue-600/20 hover:bg-blue-600/35 border border-blue-500/40 text-blue-300 flex items-center justify-center transition" title="Chụp màn hình + nét vẽ gửi thẳng vào Chat">
+                <i data-lucide="image-plus" class="w-4 h-4"></i>
+              </button>
+              <button onclick="captureStageSnapshot(false)" class="w-8 h-8 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-200 flex items-center justify-center transition" title="Tải ảnh chụp (PNG)">
+                <i data-lucide="download" class="w-4 h-4"></i>
               </button>
               <button id="drawLockBtn" onclick="toggleHostDrawLock()" class="hidden w-8 h-8 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-200 flex items-center justify-center transition" title="Khóa/Mở quyền vẽ của khách">
                 <i data-lucide="unlock" class="w-4 h-4"></i>
@@ -335,6 +362,11 @@
           <button id="drawBtn" onclick="toggleDrawMode(); closeMoreMenu()" class="w-11 h-11 sm:w-auto sm:h-12 sm:px-4 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center gap-2 transition text-sm font-medium shrink-0" title="Bút vẽ & Bảng trắng">
             <i data-lucide="pen-tool" class="w-5 h-5 text-emerald-400"></i>
             <span class="hidden sm:inline" id="drawBtnLabel">Bút vẽ</span>
+          </button>
+
+          <button id="recordBtn" onclick="toggleMeetingRecording(); closeMoreMenu()" class="w-11 h-11 sm:w-auto sm:h-12 sm:px-4 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center gap-2 transition text-sm font-medium shrink-0" title="Ghi hình cuộc họp (lưu về máy)">
+            <i data-lucide="circle-dot" class="w-5 h-5 text-red-400"></i>
+            <span class="hidden sm:inline" id="recordBtnLabel">Ghi hình</span>
           </button>
 
           <div class="relative shrink-0">
@@ -437,6 +469,18 @@
         <select id="camSelect" onchange="changeCamera(this.value)" class="w-full bg-[#111317] border border-gray-700 focus:border-blue-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none">
           <option value="">Đang quét danh sách Camera...</option>
         </select>
+      </div>
+
+      <div>
+        <label class="block text-xs font-medium text-gray-300 uppercase tracking-wider mb-1.5">4. Chia sẻ màn hình</label>
+        <select id="screenQualitySelect" onchange="changeScreenQuality(this.value)" class="w-full bg-[#111317] border border-gray-700 focus:border-blue-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none">
+          <option value="sharp">Ưu tiên rõ chữ — 1080p / 15fps (Slide, Code, Bản vẽ)</option>
+          <option value="smooth">Ưu tiên mượt — 720p / 30fps (Video, 3D, Chuyển động)</option>
+        </select>
+        <label class="flex items-center gap-2 text-xs text-gray-300 cursor-pointer mt-2">
+          <input id="screenAudioCheckbox" type="checkbox" checked onchange="changeScreenAudioPref(this.checked)" class="rounded border-gray-600 bg-gray-800 text-blue-500" />
+          <span>Chia sẻ kèm âm thanh tab / hệ thống (khi trình chiếu video)</span>
+        </label>
       </div>
 
       <div id="debugAudioStatus" class="text-[11px] font-mono bg-gray-900/90 border border-gray-800 p-2.5 rounded-xl text-gray-400 break-words">
@@ -739,6 +783,20 @@
       audioUnlocked: false,
       joinedOnce: false,
       cardCache: {},
+      roomLocked: false,
+      pinnedUserId: null,
+      screenQuality: safeGet('vietmeet_screen_quality') || 'sharp',
+      shareScreenAudio: safeGet('vietmeet_screen_audio') !== 'false',
+      screenAudioTrack: null,
+      screenAudioCtx: null,
+      mixedAudioTrack: null,
+      speakerMonitorInterval: null,
+      recorder: null,
+      recordStream: null,
+      recordAudioCtx: null,
+      recordChunks: [],
+      recordStartAt: 0,
+      recordTimerInterval: null,
       draw: {
         active: false,
         whiteboardOpen: false,
@@ -749,6 +807,7 @@
         strokes: [],
         laserStrokes: [],
         activeCursors: {},
+        pendingTextPoint: null,
         isDrawing: false,
         currentStroke: null,
         pendingPoints: [],
@@ -773,6 +832,7 @@
       state.devicesReadyPromise = initLocalDevices();
       await state.devicesReadyPromise;
       await refreshMediaDevices();
+      syncScreenPrefUI();
       initDrawingSystem();
 
       // Mở khóa âm thanh tự động khi người dùng chạm/bấm bất kỳ đâu trong phòng họp
@@ -888,6 +948,7 @@
     function openSettingsModal() {
       document.getElementById('settingsModal').classList.remove('hidden');
       refreshMediaDevices();
+      syncScreenPrefUI();
       updateDebugStatus();
       if (state.audioTrack) setupLocalAudioAnalyzer();
     }
@@ -1059,6 +1120,7 @@
     }
 
     function getActiveOutgoingAudioTrack() {
+      if (state.mixedAudioTrack && state.mixedAudioTrack.readyState === 'live') return state.mixedAudioTrack;
       // Giữ nguyên track thật kể cả khi đang tắt tiếng (enabled = false) để không làm đứt Audio Session trên iOS/Android/Bluetooth!
       if (state.audioTrack && state.audioTrack.readyState === 'live') return state.audioTrack;
       if (!state.dummyAudioTrack || state.dummyAudioTrack.readyState !== 'live') {
@@ -1067,7 +1129,51 @@
       return state.dummyAudioTrack;
     }
 
+    function cleanupScreenAudioMixer() {
+      if (state.mixedAudioTrack) {
+        try { state.mixedAudioTrack.stop(); } catch (_) {}
+        state.mixedAudioTrack = null;
+      }
+      if (state.screenAudioTrack) {
+        state.screenAudioTrack.onended = null;
+        try { state.screenAudioTrack.stop(); } catch (_) {}
+        state.screenAudioTrack = null;
+      }
+      if (state.screenAudioCtx) {
+        state.screenAudioCtx.close().catch(() => {});
+        state.screenAudioCtx = null;
+      }
+    }
+
+    function rebuildMixedOutgoingAudio() {
+      if (!state.screenAudioTrack || state.screenAudioTrack.readyState !== 'live') {
+        cleanupScreenAudioMixer();
+        return;
+      }
+      if (state.screenAudioCtx) {
+        state.screenAudioCtx.close().catch(() => {});
+        state.screenAudioCtx = null;
+      }
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const dst = ctx.createMediaStreamDestination();
+        const scrSrc = ctx.createMediaStreamSource(new MediaStream([state.screenAudioTrack]));
+        scrSrc.connect(dst);
+        if (state.audioTrack && state.audioTrack.readyState === 'live') {
+          const micSrc = ctx.createMediaStreamSource(new MediaStream([state.audioTrack]));
+          micSrc.connect(dst);
+        }
+        state.screenAudioCtx = ctx;
+        state.mixedAudioTrack = dst.stream.getAudioTracks()[0] || null;
+      } catch (e) {
+        state.mixedAudioTrack = null;
+      }
+    }
+
     async function afterAudioChange() {
+      if (state.screenAudioTrack && state.screenAudioTrack.readyState === 'live') {
+        rebuildMixedOutgoingAudio();
+      }
       const targetAudioTrack = getActiveOutgoingAudioTrack();
       for (const sender of Object.values(state.audioSenders)) {
         try { if (sender && sender.track !== targetAudioTrack) await sender.replaceTrack(targetAudioTrack); } catch (e) {}
@@ -1436,12 +1542,14 @@
       });
 
       // Được phép vào phòng (Quản lý hoặc khách đã được duyệt)
-      state.socket.on('admit-granted', ({ isHost } = {}) => {
+      state.socket.on('admit-granted', ({ isHost, roomLocked } = {}) => {
         state.isHost = Boolean(isHost);
+        state.roomLocked = Boolean(roomLocked);
         document.getElementById('lobbyScreen').classList.add('hidden');
         document.getElementById('waitingRoomScreen').classList.add('hidden');
         document.getElementById('meetingScreen').classList.remove('hidden');
         document.getElementById('endMeetingHostBtn').classList.toggle('hidden', !state.isHost);
+        document.getElementById('roomLockedBadge').classList.toggle('hidden', !state.roomLocked);
 
         const myId = state.socket.id;
         state.participants[myId] = {
@@ -1461,6 +1569,7 @@
         }
 
         if (!state.timerInterval) startMeetingTimer();
+        startActiveSpeakerMonitor();
         playUiSound('admit');
         // Tự chọn màu bút mặc định khác nhau cho mỗi thành viên dựa theo socket.id
         const palette = ['#ef4444', '#f59e0b', '#22c55e', '#38bdf8', '#a855f7', '#ec4899'];
@@ -1767,12 +1876,34 @@
           : '🔓 Chủ phòng đã mở lại quyền vẽ cho mọi người');
       });
 
+      state.socket.on('force-muted', async ({ all } = {}) => {
+        if (state.audioTrack) state.audioTrack.enabled = false;
+        state.micOn = false;
+        await afterAudioChange();
+        showToast(all ? '🔇 Chủ phòng đã tắt micro tất cả mọi người' : '🔇 Chủ phòng đã tắt micro của bạn');
+      });
+
+      state.socket.on('kicked-from-room', ({ message } = {}) => {
+        showToast(message || 'Chủ phòng đã mời bạn rời khỏi cuộc họp.');
+        returnToLobbyFromSocket();
+      });
+
+      state.socket.on('room-lock-changed', ({ locked } = {}) => {
+        state.roomLocked = Boolean(locked);
+        document.getElementById('roomLockedBadge').classList.toggle('hidden', !state.roomLocked);
+        renderPeopleList();
+        showToast(state.roomLocked
+          ? '🔒 Chủ phòng đã khóa phòng (không nhận thêm người mới)'
+          : '🔓 Chủ phòng đã mở khóa phòng họp');
+      });
+
       state.socket.on('user-left', (socketId) => {
         const leftUser = state.participants[socketId];
         if (leftUser) showToast(`${leftUser.name} đã rời khỏi phòng`);
         closePeer(socketId);
         delete state.participants[socketId];
         if (state.activeScreenUserId === socketId) state.activeScreenUserId = null;
+        if (state.pinnedUserId === socketId) state.pinnedUserId = null;
         updateConnStatus();
         renderParticipants();
       });
@@ -1780,10 +1911,17 @@
 
     function resetRoomState() {
       for (const peerId of Object.keys(state.peers)) closePeer(peerId);
+      clearInterval(state.speakerMonitorInterval);
+      state.speakerMonitorInterval = null;
+      cleanupScreenAudioMixer();
+      stopMeetingRecording(true);
       state.participants = {};
       state.remoteStreams = {};
       state.activeScreenUserId = null;
+      state.pinnedUserId = null;
+      state.roomLocked = false;
       state.cardCache = {};
+      document.getElementById('roomLockedBadge')?.classList.add('hidden');
       clearTimeout(state.draw.flushTimer);
       if (state.draw.laserRafId) cancelAnimationFrame(state.draw.laserRafId);
       Object.assign(state.draw, {
@@ -1793,6 +1931,7 @@
         strokes: [],
         laserStrokes: [],
         activeCursors: {},
+        pendingTextPoint: null,
         isDrawing: false,
         currentStroke: null,
         pendingPoints: [],
@@ -1800,6 +1939,7 @@
         laserRafId: null
       });
       document.getElementById('drawToolbar')?.classList.add('hidden');
+      document.getElementById('canvasTextInput')?.classList.add('hidden');
       renderDrawCanvas();
       document.getElementById('videoGrid').innerHTML = '';
     }
@@ -1818,9 +1958,12 @@
         return;
       }
       try {
+        const videoConstraints = state.screenQuality === 'smooth'
+          ? { width: { ideal: 1280, max: 1280 }, height: { ideal: 720, max: 720 }, frameRate: { ideal: 30, max: 30 } }
+          : { width: { ideal: 1920, max: 1920 }, height: { ideal: 1080, max: 1080 }, frameRate: { ideal: 15, max: 20 } };
         const screenStream = await navigator.mediaDevices.getDisplayMedia({
-          video: { width: { ideal: 1280, max: 1920 }, height: { ideal: 720, max: 1080 }, frameRate: { ideal: 15, max: 24 } },
-          audio: false
+          video: videoConstraints,
+          audio: state.shareScreenAudio
         });
         state.screenPreviewStream = screenStream;
         state.screenTrack = screenStream.getVideoTracks()[0];
@@ -1828,18 +1971,30 @@
         state.activeScreenUserId = state.socket.id;
         state.participants[state.socket.id].screen = true;
 
+        const scrAudio = screenStream.getAudioTracks()[0] || null;
+        if (scrAudio) {
+          state.screenAudioTrack = scrAudio;
+          scrAudio.onended = () => {
+            cleanupScreenAudioMixer();
+            afterAudioChange();
+          };
+          rebuildMixedOutgoingAudio();
+          await afterAudioChange();
+        }
+
         await syncVideoTrackToAllPeers(state.screenTrack);
         state.screenTrack.onended = () => stopScreenShare();
 
         state.socket.emit('update-state', { screen: true });
         updateControlButtons();
         renderParticipants();
-        showToast('Đang chia sẻ màn hình tới mọi người');
+        showToast(scrAudio ? 'Đang chia sẻ màn hình (kèm âm thanh) tới mọi người' : 'Đang chia sẻ màn hình tới mọi người');
       } catch (err) {}
     }
 
     async function stopScreenShare() {
       if (!state.isSharingScreen) return;
+      cleanupScreenAudioMixer();
       if (state.screenPreviewStream) {
         state.screenPreviewStream.getTracks().forEach(t => t.stop());
         state.screenPreviewStream = null;
@@ -1847,10 +2002,11 @@
       state.screenTrack = null;
       state.isSharingScreen = false;
       if (state.activeScreenUserId === state.socket.id) state.activeScreenUserId = null;
-      state.participants[state.socket.id].screen = false;
+      if (state.participants[state.socket.id]) state.participants[state.socket.id].screen = false;
 
+      await afterAudioChange();
       await syncVideoTrackToAllPeers(getActiveOutgoingVideoTrack());
-      state.socket.emit('update-state', { screen: false });
+      state.socket?.emit('update-state', { screen: false });
       updateControlButtons();
       renderParticipants();
     }
@@ -1901,6 +2057,8 @@
       const camBtn = document.getElementById('camBtn');
       const screenBtn = document.getElementById('screenBtn');
       const drawBtn = document.getElementById('drawBtn');
+      const recordBtn = document.getElementById('recordBtn');
+      const recordLbl = document.getElementById('recordBtnLabel');
       const handBtn = document.getElementById('handBtn');
 
       micBtn.className = `w-10 h-10 sm:w-12 sm:h-12 rounded-full flex items-center justify-center transition shrink-0 ${state.micOn ? 'bg-gray-800 hover:bg-gray-700' : 'bg-red-600 hover:bg-red-500'}`;
@@ -1922,6 +2080,11 @@
           drawBtn.className = 'w-11 h-11 sm:w-auto sm:h-12 sm:px-4 rounded-full flex items-center justify-center gap-2 transition text-sm font-medium shrink-0 bg-gray-800 hover:bg-gray-700 text-gray-200';
         }
       }
+      if (recordBtn) {
+        const isRec = Boolean(state.recorder && state.recorder.state !== 'inactive');
+        recordBtn.className = `w-11 h-11 sm:w-auto sm:h-12 sm:px-4 rounded-full flex items-center justify-center gap-2 transition text-sm font-medium shrink-0 ${isRec ? 'bg-red-600 text-white shadow-lg shadow-red-600/30' : 'bg-gray-800 hover:bg-gray-700 text-gray-200'}`;
+        if (recordLbl) recordLbl.textContent = isRec ? 'Dừng ghi' : 'Ghi hình';
+      }
       handBtn.className = `w-10 h-10 sm:w-12 sm:h-12 rounded-full flex items-center justify-center transition shrink-0 ${state.handRaised ? 'bg-amber-500/20 border border-amber-500 text-amber-400' : 'bg-gray-800 hover:bg-gray-700 text-gray-200'}`;
       lucide.createIcons();
     }
@@ -1933,17 +2096,25 @@
 
       const stageContainer = document.getElementById('stageContainer');
       const stageVideo = document.getElementById('stageVideo');
+      const stageDrawToggleBtn = document.getElementById('stageDrawToggleBtn');
+      const stageSnapshotBtn = document.getElementById('stageSnapshotBtn');
+      const unpinOverlayBtn = document.getElementById('unpinOverlayBtn');
       const closeWbBtn = document.getElementById('closeWhiteboardBtn');
       const stopShareBtn = document.getElementById('stopShareOverlayBtn');
       const grid = document.getElementById('videoGrid');
 
       const hasScreen = Boolean(state.activeScreenUserId && state.participants[state.activeScreenUserId]);
-      const showStage = hasScreen || state.draw.whiteboardOpen;
+      const pinnedUser = (!hasScreen && !state.draw.whiteboardOpen && state.pinnedUserId) ? state.participants[state.pinnedUserId] : null;
+      const hasPinned = Boolean(pinnedUser);
+      const showStage = hasScreen || state.draw.whiteboardOpen || hasPinned;
 
       if (hasScreen) {
         const presenter = state.participants[state.activeScreenUserId];
         stageContainer.classList.remove('hidden');
         stageVideo.classList.remove('hidden');
+        stageDrawToggleBtn?.classList.remove('hidden');
+        stageSnapshotBtn?.classList.remove('hidden');
+        unpinOverlayBtn?.classList.add('hidden');
         closeWbBtn.classList.add('hidden');
         document.getElementById('stageLabel').textContent = `${presenter.name} đang chia sẻ màn hình`;
 
@@ -1958,14 +2129,38 @@
         stageContainer.classList.remove('hidden');
         stageVideo.classList.add('hidden');
         stageVideo.srcObject = null;
+        stageDrawToggleBtn?.classList.remove('hidden');
+        stageSnapshotBtn?.classList.remove('hidden');
+        unpinOverlayBtn?.classList.add('hidden');
         stopShareBtn.classList.add('hidden');
         closeWbBtn.classList.toggle('hidden', state.draw.lockedByHost && !state.isHost);
         document.getElementById('stageLabel').textContent = 'Bảng trắng chung — Mọi người cùng vẽ';
+        grid.className = 'flex-1 lg:flex-initial lg:w-72 grid grid-cols-2 lg:flex lg:flex-col gap-2.5 sm:gap-3 overflow-y-auto no-scrollbar shrink-0';
+      } else if (hasPinned) {
+        stageContainer.classList.remove('hidden');
+        const pStream = pinnedUser.isLocal ? state.localPreviewStream : (state.remoteStreams[pinnedUser.id] || null);
+        const pTrack = pStream && pStream.getVideoTracks()[0];
+        const showPinnedVideo = Boolean(pTrack) && pinnedUser.video;
+        stageVideo.classList.toggle('hidden', !showPinnedVideo);
+        if (showPinnedVideo && stageVideo.srcObject !== pStream) {
+          stageVideo.srcObject = pStream;
+          stageVideo.play().catch(() => {});
+        } else if (!showPinnedVideo) {
+          stageVideo.srcObject = null;
+        }
+        stageDrawToggleBtn?.classList.add('hidden');
+        stageSnapshotBtn?.classList.toggle('hidden', !showPinnedVideo);
+        unpinOverlayBtn?.classList.remove('hidden');
+        closeWbBtn.classList.add('hidden');
+        stopShareBtn.classList.add('hidden');
+        if (state.draw.active) setDrawActive(false);
+        document.getElementById('stageLabel').textContent = `📌 Đang ghim: ${pinnedUser.name}${showPinnedVideo ? '' : ' (Chưa bật camera)'}`;
         grid.className = 'flex-1 lg:flex-initial lg:w-72 grid grid-cols-2 lg:flex lg:flex-col gap-2.5 sm:gap-3 overflow-y-auto no-scrollbar shrink-0';
       } else {
         stageContainer.classList.add('hidden');
         stageVideo.srcObject = null;
         stageVideo.classList.remove('hidden');
+        unpinOverlayBtn?.classList.add('hidden');
         closeWbBtn.classList.add('hidden');
         stopShareBtn.classList.add('hidden');
         if (state.draw.active) setDrawActive(false);
@@ -1991,7 +2186,8 @@
         const videoTrack = stream && stream.getVideoTracks()[0];
         const showVideo = Boolean(videoTrack) && user.video && !user.screen;
         const connLabelKey = !user.isLocal && user.iceState && user.iceState !== 'connected' && user.iceState !== 'completed' ? user.iceState : '';
-        const sig = [showVideo ? videoTrack.id : '-', user.name, user.audio, user.hand, user.screen, connLabelKey, user.isLocal].join('|');
+        const isPinned = state.pinnedUserId === user.id;
+        const sig = [showVideo ? videoTrack.id : '-', user.name, user.audio, user.hand, user.screen, connLabelKey, user.isLocal, isPinned].join('|');
 
         let entry = state.cardCache[user.id];
         if (!entry || entry.sig !== sig) {
@@ -2063,6 +2259,22 @@
         badge.appendChild(hand);
       }
       card.appendChild(badge);
+
+      const isPinned = state.pinnedUserId === user.id;
+      const pinBtn = document.createElement('button');
+      pinBtn.type = 'button';
+      pinBtn.className = `absolute top-2 right-2 w-7 h-7 rounded-lg flex items-center justify-center transition ${isPinned ? 'bg-blue-600 text-white shadow-md' : 'bg-gray-900/70 hover:bg-gray-800 text-gray-300 opacity-80 hover:opacity-100'}`;
+      pinBtn.title = isPinned ? 'Bỏ ghim' : 'Ghim phóng lớn';
+      const pinIcon = document.createElement('i');
+      pinIcon.setAttribute('data-lucide', isPinned ? 'pin-off' : 'pin');
+      pinIcon.className = 'w-3.5 h-3.5';
+      pinBtn.appendChild(pinIcon);
+      pinBtn.onclick = (e) => {
+        e.stopPropagation();
+        togglePinParticipant(user.id);
+      };
+      card.appendChild(pinBtn);
+
       return card;
     }
 
@@ -2248,9 +2460,28 @@
     function renderPeopleList() {
       const container = document.getElementById('peopleTabContent');
       container.innerHTML = '';
+
+      if (state.isHost) {
+        const hostBar = document.createElement('div');
+        hostBar.className = 'flex items-center gap-2 p-2.5 rounded-xl bg-indigo-950/40 border border-indigo-500/30 mb-1';
+
+        const muteAllBtn = document.createElement('button');
+        muteAllBtn.className = 'flex-1 py-1.5 px-2.5 bg-gray-800 hover:bg-gray-700 text-gray-200 text-xs font-medium rounded-lg transition flex items-center justify-center gap-1.5';
+        muteAllBtn.onclick = () => hostMuteAll();
+        muteAllBtn.innerHTML = '<i data-lucide="mic-off" class="w-3.5 h-3.5 text-amber-400"></i><span>Tắt mic tất cả</span>';
+
+        const lockRoomBtn = document.createElement('button');
+        lockRoomBtn.className = `flex-1 py-1.5 px-2.5 text-xs font-medium rounded-lg transition flex items-center justify-center gap-1.5 ${state.roomLocked ? 'bg-amber-500/25 border border-amber-500/60 text-amber-300' : 'bg-gray-800 hover:bg-gray-700 text-gray-200'}`;
+        lockRoomBtn.onclick = () => hostToggleRoomLock();
+        lockRoomBtn.innerHTML = `<i data-lucide="${state.roomLocked ? 'lock' : 'unlock'}" class="w-3.5 h-3.5"></i><span>${state.roomLocked ? 'Mở khóa phòng' : 'Khóa phòng'}</span>`;
+
+        hostBar.append(muteAllBtn, lockRoomBtn);
+        container.appendChild(hostBar);
+      }
+
       Object.values(state.participants).forEach(u => {
         const row = document.createElement('div');
-        row.className = 'flex items-center justify-between p-2.5 rounded-xl bg-gray-800/40 border border-gray-800';
+        row.className = 'flex items-center justify-between p-2.5 rounded-xl bg-gray-800/40 border border-gray-800 gap-2';
 
         const left = document.createElement('div');
         left.className = 'flex items-center gap-2.5 min-w-0';
@@ -2263,7 +2494,7 @@
         left.append(av, nm);
 
         const right = document.createElement('div');
-        right.className = 'flex items-center gap-2 text-gray-400 shrink-0';
+        right.className = 'flex items-center gap-1.5 text-gray-400 shrink-0';
         const mic = document.createElement('i');
         mic.setAttribute('data-lucide', u.audio ? 'mic' : 'mic-off');
         mic.className = `w-4 h-4 ${u.audio ? 'text-gray-300' : 'text-red-400'}`;
@@ -2271,6 +2502,22 @@
         vid.setAttribute('data-lucide', u.video ? 'video' : 'video-off');
         vid.className = `w-4 h-4 ${u.video ? 'text-gray-300' : 'text-red-400'}`;
         right.append(mic, vid);
+
+        if (state.isHost && !u.isLocal) {
+          const muteBtn = document.createElement('button');
+          muteBtn.className = 'p-1 rounded-lg bg-gray-800 hover:bg-gray-700 text-amber-300 transition ml-1';
+          muteBtn.title = 'Tắt mic người này';
+          muteBtn.innerHTML = '<i data-lucide="mic-off" class="w-3.5 h-3.5"></i>';
+          muteBtn.onclick = () => hostMutePeer(u.id);
+
+          const kickBtn = document.createElement('button');
+          kickBtn.className = 'p-1 rounded-lg bg-red-600/20 hover:bg-red-600/40 text-red-300 transition';
+          kickBtn.title = 'Mời rời phòng';
+          kickBtn.innerHTML = '<i data-lucide="user-x" class="w-3.5 h-3.5"></i>';
+          kickBtn.onclick = () => hostKickPeer(u.id, u.name);
+
+          right.append(muteBtn, kickBtn);
+        }
 
         row.append(left, right);
         container.appendChild(row);
@@ -2313,6 +2560,9 @@
     function leaveMeeting() {
       clearInterval(state.timerInterval);
       clearInterval(state.analyzerInterval);
+      clearInterval(state.speakerMonitorInterval);
+      cleanupScreenAudioMixer();
+      stopMeetingRecording(true);
       for (const peerId of Object.keys(state.peers)) closePeer(peerId);
       if (state.socket) state.socket.disconnect();
       if (state.audioTrack) state.audioTrack.stop();
@@ -2832,7 +3082,13 @@
           const row = document.createElement('div');
           row.className = 'flex items-center justify-between bg-[#111317] border border-gray-800 rounded-xl p-3';
           const left = document.createElement('div');
-          left.innerHTML = `<div class="text-sm font-medium text-white">${m.display_name}</div><div class="text-xs text-gray-400">@${m.username} • ${m.role}</div>`;
+          const nameDiv = document.createElement('div');
+          nameDiv.className = 'text-sm font-medium text-white';
+          nameDiv.textContent = m.display_name;
+          const metaDiv = document.createElement('div');
+          metaDiv.className = 'text-xs text-gray-400';
+          metaDiv.textContent = `@${m.username} • ${m.role}`;
+          left.append(nameDiv, metaDiv);
           const del = document.createElement('button');
           del.className = 'px-2.5 py-1 bg-red-600/20 hover:bg-red-600/30 text-red-300 text-xs rounded-lg';
           del.textContent = 'Xóa';
@@ -2941,6 +3197,30 @@
         });
       }
       window.addEventListener('resize', () => syncDrawCanvasSize());
+      document.addEventListener('fullscreenchange', () => {
+        const fsBtn = document.getElementById('stageFullscreenBtn');
+        if (fsBtn) {
+          const isFs = Boolean(document.fullscreenElement);
+          fsBtn.innerHTML = `<i data-lucide="${isFs ? 'minimize-2' : 'maximize-2'}" class="w-3.5 h-3.5"></i>`;
+          fsBtn.title = isFs ? 'Thoát toàn màn hình' : 'Phóng to toàn màn hình';
+          lucide.createIcons();
+        }
+        setTimeout(() => syncDrawCanvasSize(), 50);
+      });
+
+      const textInput = document.getElementById('canvasTextInput');
+      if (textInput) {
+        textInput.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            commitCanvasText();
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            cancelCanvasText();
+          }
+        });
+        textInput.addEventListener('blur', () => commitCanvasText());
+      }
 
       window.addEventListener('keydown', (e) => {
         if (!state.draw.active) return;
@@ -3058,6 +3338,7 @@
         canvas.style.touchAction = want ? 'none' : '';
       }
       if (toolbar) toolbar.classList.toggle('hidden', !want);
+      if (!want) cancelCanvasText();
 
       updateControlButtons();
       updateDrawToolbarUI();
@@ -3065,6 +3346,7 @@
 
     function setDrawTool(tool) {
       state.draw.tool = tool;
+      if (tool !== 'text') cancelCanvasText();
       updateDrawToolbarUI();
     }
 
@@ -3180,6 +3462,12 @@
       const pt = getNormalizedCanvasPoint(e);
       if (!pt) return;
       e.preventDefault();
+
+      if (state.draw.tool === 'text') {
+        openCanvasTextInput(pt);
+        return;
+      }
+
       try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) {}
 
       const now = performance.now();
@@ -3463,10 +3751,376 @@
           }
         } else if (stroke.tool === 'rect') {
           ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+        } else if (stroke.tool === 'text' && stroke.text) {
+          const fontSize = Math.max(14, Math.round((stroke.size || 6) * 3.4 * (w / 1000)));
+          ctx.font = `700 ${fontSize}px Inter, sans-serif`;
+          ctx.textBaseline = 'top';
+          ctx.lineWidth = Math.max(3, fontSize * 0.18);
+          ctx.strokeStyle = 'rgba(15, 23, 42, 0.9)';
+          ctx.strokeText(stroke.text, x0, y0);
+          ctx.fillText(stroke.text, x0, y0);
         }
       }
 
       ctx.restore();
+    }
+
+    function openCanvasTextInput(pt) {
+      const input = document.getElementById('canvasTextInput');
+      const stage = document.getElementById('stageContainer');
+      const rect = state.draw.canvasRect;
+      if (!input || !stage || !rect || rect.width <= 0) return;
+
+      state.draw.pendingTextPoint = pt;
+      const rawLeft = rect.left + pt.x * rect.width;
+      const rawTop = rect.top + pt.y * rect.height;
+      const maxLeft = Math.max(8, stage.clientWidth - 190);
+      const maxTop = Math.max(8, stage.clientHeight - 46);
+      input.style.left = `${Math.max(8, Math.min(maxLeft, rawLeft))}px`;
+      input.style.top = `${Math.max(8, Math.min(maxTop, rawTop))}px`;
+      input.style.color = state.draw.color === '#111827' ? '#ffffff' : state.draw.color;
+      input.value = '';
+      input.classList.remove('hidden');
+      setTimeout(() => input.focus(), 10);
+    }
+
+    function cancelCanvasText() {
+      const input = document.getElementById('canvasTextInput');
+      state.draw.pendingTextPoint = null;
+      if (input) {
+        input.value = '';
+        input.classList.add('hidden');
+      }
+    }
+
+    function commitCanvasText() {
+      const input = document.getElementById('canvasTextInput');
+      const pt = state.draw.pendingTextPoint;
+      if (!input || !pt) return;
+      const text = input.value.replace(/[\u0000-\u001f]/g, '').trim().slice(0, 120);
+      cancelCanvasText();
+      if (!text) return;
+
+      const strokeId = `${state.socket?.id || 'local'}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      const stroke = {
+        strokeId,
+        authorId: state.socket?.id || 'local',
+        authorName: state.myName,
+        tool: 'text',
+        color: state.draw.color,
+        size: state.draw.size,
+        text,
+        points: [pt]
+      };
+      state.draw.strokes.push(stroke);
+      if (state.draw.strokes.length > 300) state.draw.strokes.shift();
+      if (state.socket) {
+        state.socket.emit('draw-start', {
+          strokeId,
+          tool: 'text',
+          color: stroke.color,
+          size: stroke.size,
+          text,
+          point: pt
+        });
+      }
+      renderDrawCanvas();
+    }
+
+    // =========================================================================
+    // CHỤP ẢNH KÈM NÉT VẼ, TOÀN MÀN HÌNH, GHIM, HOST CONTROLS, ACTIVE SPEAKER & GHI HÌNH
+    // =========================================================================
+    function syncScreenPrefUI() {
+      const qSel = document.getElementById('screenQualitySelect');
+      const aChk = document.getElementById('screenAudioCheckbox');
+      if (qSel) qSel.value = state.screenQuality;
+      if (aChk) aChk.checked = state.shareScreenAudio;
+    }
+
+    function changeScreenQuality(val) {
+      state.screenQuality = val === 'smooth' ? 'smooth' : 'sharp';
+      try { localStorage.setItem('vietmeet_screen_quality', state.screenQuality); } catch (_) {}
+      showToast(state.screenQuality === 'smooth'
+        ? 'Đã chọn chia sẻ ưu tiên mượt (720p / 30fps)'
+        : 'Đã chọn chia sẻ ưu tiên rõ chữ (1080p / 15fps)');
+    }
+
+    function changeScreenAudioPref(checked) {
+      state.shareScreenAudio = Boolean(checked);
+      try { localStorage.setItem('vietmeet_screen_audio', String(state.shareScreenAudio)); } catch (_) {}
+    }
+
+    function togglePinParticipant(userId) {
+      state.pinnedUserId = state.pinnedUserId === userId ? null : userId;
+      renderParticipants();
+    }
+
+    function unpinParticipant() {
+      state.pinnedUserId = null;
+      renderParticipants();
+    }
+
+    function toggleStageFullscreen() {
+      const stage = document.getElementById('stageContainer');
+      if (!stage) return;
+      if (document.fullscreenElement) {
+        document.exitFullscreen?.().catch(() => {});
+      } else {
+        stage.requestFullscreen?.().catch(() => {
+          showToast('Trình duyệt không hỗ trợ phóng to toàn màn hình.');
+        });
+      }
+    }
+
+    function captureStageSnapshot(sendToChat = false) {
+      const video = document.getElementById('stageVideo');
+      const drawCanvas = document.getElementById('drawCanvas');
+      const hasVideo = Boolean(video && !video.classList.contains('hidden') && video.videoWidth > 0 && video.videoHeight > 0);
+      const hasWb = Boolean(state.draw.whiteboardOpen && !state.activeScreenUserId);
+      if (!hasVideo && !hasWb) {
+        showToast('Chưa có màn hình trình chiếu hoặc bảng trắng để chụp.');
+        return;
+      }
+
+      let targetW = hasVideo ? video.videoWidth : 1280;
+      let targetH = hasVideo ? video.videoHeight : 720;
+      const maxDim = sendToChat ? 1280 : 1600;
+      if (targetW > maxDim || targetH > maxDim) {
+        if (targetW >= targetH) {
+          targetH = Math.round((targetH * maxDim) / targetW);
+          targetW = maxDim;
+        } else {
+          targetW = Math.round((targetW * maxDim) / targetH);
+          targetH = maxDim;
+        }
+      }
+
+      const out = document.createElement('canvas');
+      out.width = targetW;
+      out.height = targetH;
+      const ctx = out.getContext('2d');
+      ctx.fillStyle = '#111317';
+      ctx.fillRect(0, 0, targetW, targetH);
+
+      if (hasVideo) {
+        try { ctx.drawImage(video, 0, 0, targetW, targetH); } catch (_) {}
+      }
+      if (drawCanvas && drawCanvas.width > 0 && drawCanvas.height > 0 && (state.activeScreenUserId || hasWb)) {
+        try { ctx.drawImage(drawCanvas, 0, 0, targetW, targetH); } catch (_) {}
+      }
+
+      if (!sendToChat) {
+        const link = document.createElement('a');
+        const ts = new Date().toISOString().replace(/[:.T-]/g, '').slice(0, 14);
+        link.download = `VietMeet-${ts}.png`;
+        link.href = out.toDataURL('image/png');
+        link.click();
+        showToast('📸 Đã tải ảnh chụp màn hình kèm nét vẽ!');
+        return;
+      }
+
+      if (!state.socket) return;
+      let quality = 0.85;
+      let dataUrl = '';
+      for (let i = 0; i < 6; i++) {
+        dataUrl = out.toDataURL('image/jpeg', quality);
+        if (dataUrl.length <= MAX_IMAGE_CHARS) break;
+        quality -= 0.12;
+      }
+      if (dataUrl.length > MAX_IMAGE_CHARS) {
+        showToast('Ảnh chụp quá lớn để gửi qua Chat, hãy dùng nút Tải PNG.');
+        return;
+      }
+      const time = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+      state.socket.emit('chat-message', {
+        senderName: state.myName,
+        image: dataUrl,
+        text: '📸 Ảnh chụp màn hình họp',
+        time
+      });
+      showToast('📸 Đã gửi ảnh chụp vào khung Chat!');
+    }
+
+    function hostMutePeer(targetSocketId) {
+      if (!state.isHost || !state.socket) return;
+      state.socket.emit('host-mute-peer', { targetSocketId });
+    }
+
+    function hostMuteAll() {
+      if (!state.isHost || !state.socket) return;
+      state.socket.emit('host-mute-all');
+      showToast('🔇 Đã gửi lệnh tắt micro tất cả thành viên.');
+    }
+
+    function hostKickPeer(targetSocketId, name) {
+      if (!state.isHost || !state.socket) return;
+      if (!confirm(`Mời "${name}" rời khỏi cuộc họp?`)) return;
+      state.socket.emit('host-kick-peer', { targetSocketId });
+    }
+
+    function hostToggleRoomLock() {
+      if (!state.isHost || !state.socket) return;
+      state.socket.emit('host-lock-room', { locked: !state.roomLocked });
+    }
+
+    function startActiveSpeakerMonitor() {
+      clearInterval(state.speakerMonitorInterval);
+      state.speakerMonitorInterval = setInterval(async () => {
+        if (!state.socket?.connected) return;
+        let localSpeaking = false;
+        const peerEntries = Object.entries(state.peers);
+
+        for (const [peerId, pc] of peerEntries) {
+          let remoteLevel = 0;
+          try {
+            const stats = await pc.getStats();
+            stats.forEach((r) => {
+              if (r.type === 'inbound-rtp' && r.kind === 'audio' && typeof r.audioLevel === 'number') {
+                remoteLevel = Math.max(remoteLevel, r.audioLevel);
+              }
+              if (r.type === 'media-source' && r.kind === 'audio' && typeof r.audioLevel === 'number') {
+                if (r.audioLevel > 0.04) localSpeaking = true;
+              }
+            });
+          } catch (_) {}
+          const peerCard = document.getElementById(`card-${peerId}`);
+          if (peerCard) {
+            const pState = state.participants[peerId];
+            peerCard.classList.toggle('speaking-ring', Boolean(pState?.audio) && remoteLevel > 0.04);
+          }
+        }
+
+        const myCard = document.getElementById(`card-${state.socket.id}`);
+        if (myCard) {
+          myCard.classList.toggle('speaking-ring', state.micOn && localSpeaking);
+        }
+      }, 300);
+    }
+
+    async function toggleMeetingRecording() {
+      if (state.recorder && state.recorder.state !== 'inactive') {
+        stopMeetingRecording(false);
+        return;
+      }
+      if (!window.MediaRecorder || !navigator.mediaDevices?.getDisplayMedia) {
+        showToast('Trình duyệt trên thiết bị này không hỗ trợ ghi hình cuộc họp.');
+        return;
+      }
+      try {
+        const displayStream = await navigator.mediaDevices.getDisplayMedia({
+          video: { frameRate: { ideal: 24, max: 30 } },
+          audio: true
+        });
+        const videoTrack = displayStream.getVideoTracks()[0];
+        if (!videoTrack) {
+          displayStream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+
+        const recCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const recDst = recCtx.createMediaStreamDestination();
+        let hasAnyAudio = false;
+
+        const dispAudio = displayStream.getAudioTracks()[0];
+        if (dispAudio) {
+          recCtx.createMediaStreamSource(new MediaStream([dispAudio])).connect(recDst);
+          hasAnyAudio = true;
+        }
+        if (state.audioTrack && state.audioTrack.readyState === 'live') {
+          recCtx.createMediaStreamSource(new MediaStream([state.audioTrack])).connect(recDst);
+          hasAnyAudio = true;
+        }
+        document.querySelectorAll('#remoteAudioContainer audio').forEach((el) => {
+          const rTrack = el.srcObject?.getAudioTracks?.()[0];
+          if (rTrack && rTrack.readyState === 'live') {
+            recCtx.createMediaStreamSource(new MediaStream([rTrack])).connect(recDst);
+            hasAnyAudio = true;
+          }
+        });
+
+        const tracks = [videoTrack];
+        if (hasAnyAudio && recDst.stream.getAudioTracks()[0]) {
+          tracks.push(recDst.stream.getAudioTracks()[0]);
+        }
+        const combined = new MediaStream(tracks);
+        const mimeType = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm']
+          .find((m) => MediaRecorder.isTypeSupported(m)) || '';
+
+        const recorder = mimeType ? new MediaRecorder(combined, { mimeType }) : new MediaRecorder(combined);
+        state.recorder = recorder;
+        state.recordStream = displayStream;
+        state.recordAudioCtx = recCtx;
+        state.recordChunks = [];
+        state.recordStartAt = Date.now();
+
+        recorder.ondataavailable = (ev) => {
+          if (ev.data && ev.data.size > 0) state.recordChunks.push(ev.data);
+        };
+        recorder.onstop = () => {
+          const chunks = state.recordChunks.splice(0);
+          cleanupRecordingResources();
+          if (chunks.length > 0 && !state._silentStopRecord) {
+            const blob = new Blob(chunks, { type: mimeType || 'video/webm' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            const ts = new Date().toISOString().replace(/[:.T-]/g, '').slice(0, 14);
+            a.href = url;
+            a.download = `VietMeet-record-${ts}.webm`;
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(url), 5000);
+            showToast('🎬 Đã lưu video ghi hình cuộc họp về máy!');
+          }
+          state._silentStopRecord = false;
+        };
+
+        videoTrack.onended = () => stopMeetingRecording(false);
+        recorder.start(1000);
+
+        document.getElementById('recordingBadge')?.classList.remove('hidden');
+        clearInterval(state.recordTimerInterval);
+        state.recordTimerInterval = setInterval(() => {
+          const sec = Math.floor((Date.now() - state.recordStartAt) / 1000);
+          const mm = String(Math.floor(sec / 60)).padStart(2, '0');
+          const ss = String(sec % 60).padStart(2, '0');
+          const timerEl = document.getElementById('recordingTimer');
+          if (timerEl) timerEl.textContent = `REC ${mm}:${ss}`;
+        }, 1000);
+
+        updateControlButtons();
+        showToast('🔴 Đang ghi hình cuộc họp (chỉ lưu trực tiếp trên máy bạn).');
+      } catch (err) {
+        cleanupRecordingResources();
+      }
+    }
+
+    function stopMeetingRecording(silent = false) {
+      state._silentStopRecord = Boolean(silent);
+      if (state.recorder && state.recorder.state !== 'inactive') {
+        try { state.recorder.stop(); } catch (_) { cleanupRecordingResources(); }
+      } else {
+        cleanupRecordingResources();
+      }
+    }
+
+    function cleanupRecordingResources() {
+      clearInterval(state.recordTimerInterval);
+      state.recordTimerInterval = null;
+      document.getElementById('recordingBadge')?.classList.add('hidden');
+      const timerEl = document.getElementById('recordingTimer');
+      if (timerEl) timerEl.textContent = 'REC 00:00';
+      if (state.recordStream) {
+        state.recordStream.getTracks().forEach((t) => {
+          t.onended = null;
+          try { t.stop(); } catch (_) {}
+        });
+        state.recordStream = null;
+      }
+      if (state.recordAudioCtx) {
+        state.recordAudioCtx.close().catch(() => {});
+        state.recordAudioCtx = null;
+      }
+      state.recorder = null;
+      updateControlButtons();
     }
   </script>
 </body>
