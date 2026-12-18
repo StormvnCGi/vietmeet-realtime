@@ -175,13 +175,96 @@
       <main id="videoStage" class="flex-1 p-2.5 sm:p-4 flex flex-col lg:flex-row gap-2.5 sm:gap-4 overflow-hidden relative">
         <div id="stageContainer" class="hidden w-full h-[55%] lg:h-full lg:flex-1 bg-[#181b20] rounded-2xl border border-gray-800 relative overflow-hidden flex items-center justify-center shrink-0">
           <video id="stageVideo" autoplay playsinline muted class="w-full h-full object-contain bg-black"></video>
-          <div class="absolute top-2.5 left-2.5 bg-gray-900/85 backdrop-blur-md px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-medium text-blue-300 flex items-center gap-1.5 border border-gray-700/60 max-w-[75%] truncate">
-            <i data-lucide="monitor-up" class="w-3.5 h-3.5 shrink-0"></i>
-            <span id="stageLabel" class="truncate">Đang trình chiếu</span>
+          <canvas id="drawCanvas" class="absolute z-10 pointer-events-none"></canvas>
+
+          <div class="absolute top-2.5 left-2.5 z-20 flex items-center gap-2 max-w-[65%]">
+            <div class="bg-gray-900/85 backdrop-blur-md px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-medium text-blue-300 flex items-center gap-1.5 border border-gray-700/60 truncate">
+              <i data-lucide="monitor-up" class="w-3.5 h-3.5 shrink-0"></i>
+              <span id="stageLabel" class="truncate">Đang trình chiếu</span>
+            </div>
+            <span id="stageDrawLockBadge" class="hidden bg-amber-500/20 border border-amber-500/40 text-amber-300 px-2 py-1 rounded-lg text-[11px] font-medium shrink-0">
+              Chủ phòng đang khóa vẽ
+            </span>
           </div>
-          <button id="stopShareOverlayBtn" onclick="stopScreenShare()" class="hidden absolute top-2.5 right-2.5 bg-red-600 hover:bg-red-500 text-white text-xs font-semibold px-2.5 py-1 rounded-lg shadow-lg transition">
-            Dừng chia sẻ
-          </button>
+
+          <div class="absolute top-2.5 right-2.5 z-20 flex items-center gap-1.5">
+            <button id="stageDrawToggleBtn" onclick="toggleDrawMode()" class="bg-gray-900/85 hover:bg-gray-800 border border-gray-700/70 text-emerald-300 text-xs font-semibold px-2.5 py-1 rounded-lg shadow-lg transition flex items-center gap-1.5" title="Bật/Tắt bút vẽ lên màn hình">
+              <i data-lucide="pen-tool" class="w-3.5 h-3.5"></i>
+              <span id="stageDrawToggleLabel">Bút vẽ</span>
+            </button>
+            <button id="closeWhiteboardBtn" onclick="closeSharedWhiteboard()" class="hidden bg-gray-900/85 hover:bg-gray-800 border border-gray-700/70 text-gray-200 text-xs font-semibold px-2.5 py-1 rounded-lg shadow-lg transition flex items-center gap-1" title="Đóng bảng trắng">
+              <i data-lucide="x" class="w-3.5 h-3.5"></i>
+              <span>Đóng bảng</span>
+            </button>
+            <button id="stopShareOverlayBtn" onclick="stopScreenShare()" class="hidden bg-red-600 hover:bg-red-500 text-white text-xs font-semibold px-2.5 py-1 rounded-lg shadow-lg transition">
+              Dừng chia sẻ
+            </button>
+          </div>
+
+          <!-- Thanh công cụ vẽ nổi (Floating Drawing Toolbar) -->
+          <div id="drawToolbar" class="hidden absolute bottom-2.5 left-1/2 -translate-x-1/2 z-20 max-w-[96%] overflow-x-auto no-scrollbar bg-gray-900/95 backdrop-blur-md border border-gray-700/80 rounded-2xl px-2.5 py-1.5 shadow-2xl flex items-center gap-1.5">
+            <div class="flex items-center gap-1 shrink-0">
+              <button data-draw-tool="pen" onclick="setDrawTool('pen')" class="w-8 h-8 rounded-lg flex items-center justify-center transition bg-blue-600 text-white" title="Bút vẽ tự do">
+                <i data-lucide="pencil" class="w-4 h-4"></i>
+              </button>
+              <button data-draw-tool="line" onclick="setDrawTool('line')" class="w-8 h-8 rounded-lg flex items-center justify-center transition bg-gray-800 text-gray-300 hover:bg-gray-700" title="Đường thẳng">
+                <i data-lucide="minus" class="w-4 h-4"></i>
+              </button>
+              <button data-draw-tool="arrow" onclick="setDrawTool('arrow')" class="w-8 h-8 rounded-lg flex items-center justify-center transition bg-gray-800 text-gray-300 hover:bg-gray-700" title="Mũi tên chỉ điểm">
+                <i data-lucide="arrow-up-right" class="w-4 h-4"></i>
+              </button>
+              <button data-draw-tool="rect" onclick="setDrawTool('rect')" class="w-8 h-8 rounded-lg flex items-center justify-center transition bg-gray-800 text-gray-300 hover:bg-gray-700" title="Khoanh khung">
+                <i data-lucide="square" class="w-4 h-4"></i>
+              </button>
+              <button data-draw-tool="laser" onclick="setDrawTool('laser')" class="w-8 h-8 rounded-lg flex items-center justify-center transition bg-gray-800 text-gray-300 hover:bg-gray-700" title="Đèn chỉ Laser (tự mờ)">
+                <i data-lucide="sparkles" class="w-4 h-4"></i>
+              </button>
+            </div>
+
+            <div class="w-px h-5 bg-gray-700 shrink-0"></div>
+
+            <div class="flex items-center gap-1 shrink-0">
+              <button data-draw-color="#ef4444" onclick="setDrawColor('#ef4444')" class="w-5 h-5 rounded-full bg-[#ef4444] border border-white/30 transition" title="Đỏ"></button>
+              <button data-draw-color="#f59e0b" onclick="setDrawColor('#f59e0b')" class="w-5 h-5 rounded-full bg-[#f59e0b] border border-white/30 transition" title="Vàng cam"></button>
+              <button data-draw-color="#22c55e" onclick="setDrawColor('#22c55e')" class="w-5 h-5 rounded-full bg-[#22c55e] border border-white/30 transition" title="Xanh lá"></button>
+              <button data-draw-color="#38bdf8" onclick="setDrawColor('#38bdf8')" class="w-5 h-5 rounded-full bg-[#38bdf8] border border-white/30 transition" title="Xanh dương"></button>
+              <button data-draw-color="#a855f7" onclick="setDrawColor('#a855f7')" class="w-5 h-5 rounded-full bg-[#a855f7] border border-white/30 transition" title="Tím"></button>
+              <button data-draw-color="#ffffff" onclick="setDrawColor('#ffffff')" class="w-5 h-5 rounded-full bg-[#ffffff] border border-gray-400 transition" title="Trắng"></button>
+              <button data-draw-color="#111827" onclick="setDrawColor('#111827')" class="w-5 h-5 rounded-full bg-[#111827] border border-gray-500 transition" title="Đen"></button>
+            </div>
+
+            <div class="w-px h-5 bg-gray-700 shrink-0"></div>
+
+            <div class="flex items-center gap-1 shrink-0">
+              <button data-draw-size="3" onclick="setDrawSize(3)" class="w-7 h-7 rounded-lg flex items-center justify-center transition bg-gray-800 hover:bg-gray-700" title="Nét mảnh">
+                <span class="w-1.5 h-1.5 rounded-full bg-white"></span>
+              </button>
+              <button data-draw-size="6" onclick="setDrawSize(6)" class="w-7 h-7 rounded-lg flex items-center justify-center transition bg-gray-800 hover:bg-gray-700" title="Nét vừa">
+                <span class="w-2.5 h-2.5 rounded-full bg-white"></span>
+              </button>
+              <button data-draw-size="10" onclick="setDrawSize(10)" class="w-7 h-7 rounded-lg flex items-center justify-center transition bg-gray-800 hover:bg-gray-700" title="Nét đậm">
+                <span class="w-3.5 h-3.5 rounded-full bg-white"></span>
+              </button>
+            </div>
+
+            <div class="w-px h-5 bg-gray-700 shrink-0"></div>
+
+            <div class="flex items-center gap-1 shrink-0">
+              <button onclick="undoMyStroke()" class="w-8 h-8 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-200 flex items-center justify-center transition" title="Hoàn tác nét vừa vẽ (Ctrl+Z)">
+                <i data-lucide="undo-2" class="w-4 h-4"></i>
+              </button>
+              <button onclick="clearAllDrawings()" class="h-8 px-2.5 rounded-lg bg-red-600/20 hover:bg-red-600/35 border border-red-500/40 text-red-300 text-xs font-semibold flex items-center gap-1 transition whitespace-nowrap" title="Xóa sạch toàn bộ nét vẽ của mọi người">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                <span>Xóa sạch</span>
+              </button>
+              <button id="drawLockBtn" onclick="toggleHostDrawLock()" class="hidden w-8 h-8 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-200 flex items-center justify-center transition" title="Khóa/Mở quyền vẽ của khách">
+                <i data-lucide="unlock" class="w-4 h-4"></i>
+              </button>
+              <button onclick="setDrawActive(false)" class="w-8 h-8 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-300 flex items-center justify-center transition" title="Tắt bút vẽ (Esc)">
+                <i data-lucide="x" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
         </div>
 
         <div id="videoGrid" class="flex-1 grid gap-2.5 sm:gap-3 auto-rows-fr overflow-y-auto no-scrollbar"></div>
@@ -247,6 +330,11 @@
           <button id="screenBtn" onclick="toggleScreenShare(); closeMoreMenu()" class="w-11 h-11 sm:w-auto sm:h-12 sm:px-4 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center gap-2 transition text-sm font-medium shrink-0" title="Chia sẻ màn hình">
             <i data-lucide="monitor-up" class="w-5 h-5 text-blue-400"></i>
             <span class="hidden sm:inline">Chia sẻ màn hình</span>
+          </button>
+
+          <button id="drawBtn" onclick="toggleDrawMode(); closeMoreMenu()" class="w-11 h-11 sm:w-auto sm:h-12 sm:px-4 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center gap-2 transition text-sm font-medium shrink-0" title="Bút vẽ & Bảng trắng">
+            <i data-lucide="pen-tool" class="w-5 h-5 text-emerald-400"></i>
+            <span class="hidden sm:inline" id="drawBtnLabel">Bút vẽ</span>
           </button>
 
           <div class="relative shrink-0">
@@ -650,7 +738,24 @@
       devicesReadyPromise: null,
       audioUnlocked: false,
       joinedOnce: false,
-      cardCache: {}
+      cardCache: {},
+      draw: {
+        active: false,
+        whiteboardOpen: false,
+        lockedByHost: false,
+        tool: 'pen',
+        color: '#ef4444',
+        size: 6,
+        strokes: [],
+        laserStrokes: [],
+        activeCursors: {},
+        isDrawing: false,
+        currentStroke: null,
+        pendingPoints: [],
+        flushTimer: null,
+        laserRafId: null,
+        canvasRect: { left: 0, top: 0, width: 0, height: 0 }
+      }
     };
 
     window.addEventListener('DOMContentLoaded', async () => {
@@ -668,6 +773,7 @@
       state.devicesReadyPromise = initLocalDevices();
       await state.devicesReadyPromise;
       await refreshMediaDevices();
+      initDrawingSystem();
 
       // Mở khóa âm thanh tự động khi người dùng chạm/bấm bất kỳ đâu trong phòng họp
       ['click', 'touchstart'].forEach(evt => {
@@ -1356,6 +1462,12 @@
 
         if (!state.timerInterval) startMeetingTimer();
         playUiSound('admit');
+        // Tự chọn màu bút mặc định khác nhau cho mỗi thành viên dựa theo socket.id
+        const palette = ['#ef4444', '#f59e0b', '#22c55e', '#38bdf8', '#a855f7', '#ec4899'];
+        let hash = 0;
+        for (let i = 0; i < myId.length; i++) hash = (hash * 31 + myId.charCodeAt(i)) >>> 0;
+        state.draw.color = palette[hash % palette.length];
+        updateDrawToolbarUI();
         updateControlButtons();
         renderParticipants();
       });
@@ -1527,6 +1639,134 @@
         spawnFloatingReaction(emoji);
       });
 
+      // Đồng bộ trạng thái vẽ / Bảng trắng chung
+      state.socket.on('draw-sync', ({ whiteboardOpen, lockedByHost, strokes } = {}) => {
+        state.draw.whiteboardOpen = Boolean(whiteboardOpen);
+        state.draw.lockedByHost = Boolean(lockedByHost);
+        state.draw.strokes = Array.isArray(strokes) ? strokes : [];
+        if (state.draw.lockedByHost && !state.isHost) setDrawActive(false);
+        renderParticipants();
+        updateDrawToolbarUI();
+        requestAnimationFrame(() => syncDrawCanvasSize());
+      });
+
+      state.socket.on('draw-start', (stroke) => {
+        if (!stroke || !stroke.strokeId) return;
+        const now = performance.now();
+        if (stroke.tool === 'laser') {
+          const pts = (stroke.points || []).map((p) => ({ ...p, t: now }));
+          state.draw.laserStrokes.push({ ...stroke, points: pts, updatedAt: now });
+        } else {
+          state.draw.strokes.push(stroke);
+          if (state.draw.strokes.length > 300) state.draw.strokes.shift();
+        }
+        const firstPt = stroke.points?.[0];
+        if (firstPt) {
+          state.draw.activeCursors[stroke.authorId] = {
+            name: cleanName(stroke.authorName),
+            color: stroke.color || '#38bdf8',
+            x: firstPt.x,
+            y: firstPt.y,
+            expiresAt: now + 1800
+          };
+        }
+        ensureDrawAnimationLoop();
+        renderDrawCanvas();
+      });
+
+      state.socket.on('draw-move', ({ strokeId, authorId, authorName, tool, points } = {}) => {
+        if (!strokeId || !Array.isArray(points) || !points.length) return;
+        const now = performance.now();
+        const isLaser = tool === 'laser';
+        const list = isLaser ? state.draw.laserStrokes : state.draw.strokes;
+        const target = list.find((s) => s.strokeId === strokeId);
+        if (target) {
+          if (target.tool === 'pen' || target.tool === 'laser') {
+            for (const p of points) {
+              target.points.push(isLaser ? { ...p, t: now } : p);
+            }
+            if (isLaser) target.updatedAt = now;
+          } else if (target.points.length > 0) {
+            target.points = [target.points[0], points[points.length - 1]];
+          }
+        }
+        const lastPt = points[points.length - 1];
+        if (lastPt && authorId) {
+          state.draw.activeCursors[authorId] = {
+            name: cleanName(authorName || target?.authorName),
+            color: target?.color || '#38bdf8',
+            x: lastPt.x,
+            y: lastPt.y,
+            expiresAt: now + 1800
+          };
+        }
+        ensureDrawAnimationLoop();
+        renderDrawCanvas();
+      });
+
+      state.socket.on('draw-end', ({ strokeId, authorId, endPoint } = {}) => {
+        if (!strokeId) return;
+        const target = state.draw.strokes.find((s) => s.strokeId === strokeId)
+          || state.draw.laserStrokes.find((s) => s.strokeId === strokeId);
+        if (target && endPoint) {
+          if (target.tool === 'pen' || target.tool === 'laser') {
+            target.points.push(target.tool === 'laser' ? { ...endPoint, t: performance.now() } : endPoint);
+          } else if (target.points.length > 0) {
+            target.points = [target.points[0], endPoint];
+          }
+        }
+        if (authorId && state.draw.activeCursors[authorId]) {
+          state.draw.activeCursors[authorId].expiresAt = performance.now() + 1400;
+        }
+        renderDrawCanvas();
+      });
+
+      state.socket.on('draw-undo', ({ strokeId } = {}) => {
+        if (!strokeId) return;
+        const idx = state.draw.strokes.findIndex((s) => s.strokeId === strokeId);
+        if (idx !== -1) {
+          state.draw.strokes.splice(idx, 1);
+          renderDrawCanvas();
+        }
+      });
+
+      state.socket.on('draw-clear', ({ clearedBy, silent } = {}) => {
+        state.draw.strokes = [];
+        state.draw.laserStrokes = [];
+        state.draw.currentStroke = null;
+        renderDrawCanvas();
+        if (!silent && clearedBy) showToast(`🧹 ${cleanName(clearedBy)} đã xóa sạch nét vẽ`);
+      });
+
+      state.socket.on('draw-whiteboard', ({ open, byName, silent } = {}) => {
+        state.draw.whiteboardOpen = Boolean(open);
+        if (!state.draw.whiteboardOpen) {
+          state.draw.strokes = [];
+          state.draw.laserStrokes = [];
+          setDrawActive(false);
+        }
+        renderParticipants();
+        updateControlButtons();
+        requestAnimationFrame(() => syncDrawCanvasSize());
+        if (!silent && byName) {
+          showToast(state.draw.whiteboardOpen
+            ? `📝 ${cleanName(byName)} đã mở Bảng trắng chung`
+            : `${cleanName(byName)} đã đóng Bảng trắng chung`);
+        }
+      });
+
+      state.socket.on('draw-lock', ({ locked } = {}) => {
+        state.draw.lockedByHost = Boolean(locked);
+        if (state.draw.lockedByHost && !state.isHost) {
+          setDrawActive(false);
+        }
+        updateDrawToolbarUI();
+        renderParticipants();
+        showToast(state.draw.lockedByHost
+          ? '🔒 Chủ phòng đã khóa quyền vẽ của khách'
+          : '🔓 Chủ phòng đã mở lại quyền vẽ cho mọi người');
+      });
+
       state.socket.on('user-left', (socketId) => {
         const leftUser = state.participants[socketId];
         if (leftUser) showToast(`${leftUser.name} đã rời khỏi phòng`);
@@ -1544,6 +1784,23 @@
       state.remoteStreams = {};
       state.activeScreenUserId = null;
       state.cardCache = {};
+      clearTimeout(state.draw.flushTimer);
+      if (state.draw.laserRafId) cancelAnimationFrame(state.draw.laserRafId);
+      Object.assign(state.draw, {
+        active: false,
+        whiteboardOpen: false,
+        lockedByHost: false,
+        strokes: [],
+        laserStrokes: [],
+        activeCursors: {},
+        isDrawing: false,
+        currentStroke: null,
+        pendingPoints: [],
+        flushTimer: null,
+        laserRafId: null
+      });
+      document.getElementById('drawToolbar')?.classList.add('hidden');
+      renderDrawCanvas();
       document.getElementById('videoGrid').innerHTML = '';
     }
 
@@ -1643,6 +1900,7 @@
       const speakerBtn = document.getElementById('speakerBtn');
       const camBtn = document.getElementById('camBtn');
       const screenBtn = document.getElementById('screenBtn');
+      const drawBtn = document.getElementById('drawBtn');
       const handBtn = document.getElementById('handBtn');
 
       micBtn.className = `w-10 h-10 sm:w-12 sm:h-12 rounded-full flex items-center justify-center transition shrink-0 ${state.micOn ? 'bg-gray-800 hover:bg-gray-700' : 'bg-red-600 hover:bg-red-500'}`;
@@ -1655,6 +1913,15 @@
       camBtn.innerHTML = `<i data-lucide="${state.camOn ? 'video' : 'video-off'}" class="w-4 h-4 sm:w-5 sm:h-5 text-white"></i>`;
 
       screenBtn.className = `w-10 h-10 sm:w-auto sm:h-12 sm:px-4 rounded-full flex items-center justify-center gap-2 transition text-sm font-medium shrink-0 ${state.isSharingScreen ? 'bg-blue-600 text-white' : 'bg-gray-800 hover:bg-gray-700 text-gray-200'}`;
+      if (drawBtn) {
+        if (state.draw.active) {
+          drawBtn.className = 'w-11 h-11 sm:w-auto sm:h-12 sm:px-4 rounded-full flex items-center justify-center gap-2 transition text-sm font-medium shrink-0 bg-emerald-600 text-white shadow-lg shadow-emerald-600/25';
+        } else if (state.draw.whiteboardOpen) {
+          drawBtn.className = 'w-11 h-11 sm:w-auto sm:h-12 sm:px-4 rounded-full flex items-center justify-center gap-2 transition text-sm font-medium shrink-0 bg-emerald-600/25 border border-emerald-500/60 text-emerald-300';
+        } else {
+          drawBtn.className = 'w-11 h-11 sm:w-auto sm:h-12 sm:px-4 rounded-full flex items-center justify-center gap-2 transition text-sm font-medium shrink-0 bg-gray-800 hover:bg-gray-700 text-gray-200';
+        }
+      }
       handBtn.className = `w-10 h-10 sm:w-12 sm:h-12 rounded-full flex items-center justify-center transition shrink-0 ${state.handRaised ? 'bg-amber-500/20 border border-amber-500 text-amber-400' : 'bg-gray-800 hover:bg-gray-700 text-gray-200'}`;
       lucide.createIcons();
     }
@@ -1666,11 +1933,18 @@
 
       const stageContainer = document.getElementById('stageContainer');
       const stageVideo = document.getElementById('stageVideo');
+      const closeWbBtn = document.getElementById('closeWhiteboardBtn');
+      const stopShareBtn = document.getElementById('stopShareOverlayBtn');
       const grid = document.getElementById('videoGrid');
 
-      if (state.activeScreenUserId && state.participants[state.activeScreenUserId]) {
+      const hasScreen = Boolean(state.activeScreenUserId && state.participants[state.activeScreenUserId]);
+      const showStage = hasScreen || state.draw.whiteboardOpen;
+
+      if (hasScreen) {
         const presenter = state.participants[state.activeScreenUserId];
         stageContainer.classList.remove('hidden');
+        stageVideo.classList.remove('hidden');
+        closeWbBtn.classList.add('hidden');
         document.getElementById('stageLabel').textContent = `${presenter.name} đang chia sẻ màn hình`;
 
         const targetStream = presenter.isLocal ? state.screenPreviewStream : (state.remoteStreams[presenter.id] || null);
@@ -1678,16 +1952,33 @@
           stageVideo.srcObject = targetStream;
           stageVideo.play().catch(() => {});
         }
-        document.getElementById('stopShareOverlayBtn').classList.toggle('hidden', !presenter.isLocal);
+        stopShareBtn.classList.toggle('hidden', !presenter.isLocal);
+        grid.className = 'flex-1 lg:flex-initial lg:w-72 grid grid-cols-2 lg:flex lg:flex-col gap-2.5 sm:gap-3 overflow-y-auto no-scrollbar shrink-0';
+      } else if (state.draw.whiteboardOpen) {
+        stageContainer.classList.remove('hidden');
+        stageVideo.classList.add('hidden');
+        stageVideo.srcObject = null;
+        stopShareBtn.classList.add('hidden');
+        closeWbBtn.classList.toggle('hidden', state.draw.lockedByHost && !state.isHost);
+        document.getElementById('stageLabel').textContent = 'Bảng trắng chung — Mọi người cùng vẽ';
         grid.className = 'flex-1 lg:flex-initial lg:w-72 grid grid-cols-2 lg:flex lg:flex-col gap-2.5 sm:gap-3 overflow-y-auto no-scrollbar shrink-0';
       } else {
         stageContainer.classList.add('hidden');
         stageVideo.srcObject = null;
+        stageVideo.classList.remove('hidden');
+        closeWbBtn.classList.add('hidden');
+        stopShareBtn.classList.add('hidden');
+        if (state.draw.active) setDrawActive(false);
         const count = list.length;
         let cols = count === 2 ? 'grid-cols-1 md:grid-cols-2' : (count <= 4 ? 'grid-cols-2' : 'grid-cols-2 lg:grid-cols-3');
         if (count === 1) cols = 'grid-cols-1';
         grid.className = `flex-1 grid ${cols} gap-2.5 sm:gap-3 auto-rows-fr overflow-y-auto no-scrollbar`;
       }
+
+      if (showStage) {
+        requestAnimationFrame(() => syncDrawCanvasSize());
+      }
+      updateDrawToolbarUI();
 
       // Chỉ dựng lại thẻ nào thật sự đổi -> video không bị chớp/khởi động lại mỗi lần cập nhật
       const liveIds = new Set(list.map(u => u.id));
@@ -1822,15 +2113,18 @@
       if (state.activeSideTab === tab && !panel.classList.contains('hidden')) {
         panel.classList.add('hidden');
         state.activeSideTab = null;
+        requestAnimationFrame(() => syncDrawCanvasSize());
         return;
       }
       panel.classList.remove('hidden');
       switchSideTab(tab);
+      requestAnimationFrame(() => syncDrawCanvasSize());
     }
 
     function toggleSidePanel() {
       document.getElementById('sidePanel').classList.add('hidden');
       state.activeSideTab = null;
+      requestAnimationFrame(() => syncDrawCanvasSize());
     }
 
     function switchSideTab(tab) {
@@ -2621,6 +2915,558 @@
           openManagerModal();
         };
       }
+    }
+
+    // =========================================================================
+    // BÚT VẼ CỘNG TÁC TRÊN MÀN HÌNH CHIA SẺ & BẢNG TRẮNG CHUNG (CANVAS)
+    // =========================================================================
+    function initDrawingSystem() {
+      const canvas = document.getElementById('drawCanvas');
+      const stage = document.getElementById('stageContainer');
+      const video = document.getElementById('stageVideo');
+      if (!canvas || !stage) return;
+
+      canvas.addEventListener('pointerdown', onCanvasPointerDown);
+      canvas.addEventListener('pointermove', onCanvasPointerMove);
+      canvas.addEventListener('pointerup', onCanvasPointerUp);
+      canvas.addEventListener('pointercancel', onCanvasPointerUp);
+
+      if (typeof ResizeObserver !== 'undefined') {
+        const ro = new ResizeObserver(() => syncDrawCanvasSize());
+        ro.observe(stage);
+      }
+      if (video) {
+        ['loadedmetadata', 'resize', 'playing'].forEach((evt) => {
+          video.addEventListener(evt, () => syncDrawCanvasSize());
+        });
+      }
+      window.addEventListener('resize', () => syncDrawCanvasSize());
+
+      window.addEventListener('keydown', (e) => {
+        if (!state.draw.active) return;
+        const tag = (document.activeElement?.tagName || '').toLowerCase();
+        if (tag === 'input' || tag === 'textarea') return;
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+          e.preventDefault();
+          undoMyStroke();
+        } else if (e.key === 'Escape') {
+          setDrawActive(false);
+        }
+      });
+
+      updateDrawToolbarUI();
+    }
+
+    function getStageContentRect() {
+      const stage = document.getElementById('stageContainer');
+      const video = document.getElementById('stageVideo');
+      if (!stage || stage.classList.contains('hidden')) return null;
+      const cw = stage.clientWidth;
+      const ch = stage.clientHeight;
+      if (cw <= 0 || ch <= 0) return null;
+
+      let aspect = 16 / 9;
+      if (state.activeScreenUserId && video && video.videoWidth > 0 && video.videoHeight > 0) {
+        aspect = video.videoWidth / video.videoHeight;
+      }
+      let width = cw;
+      let height = width / aspect;
+      if (height > ch) {
+        height = ch;
+        width = height * aspect;
+      }
+      return {
+        left: (cw - width) / 2,
+        top: (ch - height) / 2,
+        width,
+        height
+      };
+    }
+
+    function syncDrawCanvasSize() {
+      const canvas = document.getElementById('drawCanvas');
+      if (!canvas) return;
+      const rect = getStageContentRect();
+      if (!rect) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      canvas.style.left = `${rect.left}px`;
+      canvas.style.top = `${rect.top}px`;
+      canvas.style.width = `${rect.width}px`;
+      canvas.style.height = `${rect.height}px`;
+
+      const targetW = Math.max(1, Math.round(rect.width * dpr));
+      const targetH = Math.max(1, Math.round(rect.height * dpr));
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
+      }
+      state.draw.canvasRect = rect;
+      renderDrawCanvas();
+    }
+
+    function canIDraw() {
+      return !state.draw.lockedByHost || state.isHost;
+    }
+
+    function toggleDrawMode() {
+      if (!canIDraw()) {
+        showToast('Chủ phòng đang tạm khóa quyền vẽ của khách.');
+        return;
+      }
+      const hasScreen = Boolean(state.activeScreenUserId && state.participants[state.activeScreenUserId]);
+      if (!hasScreen && !state.draw.whiteboardOpen) {
+        state.draw.whiteboardOpen = true;
+        if (state.socket) state.socket.emit('draw-whiteboard', { open: true });
+        renderParticipants();
+        setDrawActive(true);
+        showToast('Đã mở Bảng trắng chung — mọi người có thể cùng vẽ!');
+        return;
+      }
+      setDrawActive(!state.draw.active);
+    }
+
+    function closeSharedWhiteboard() {
+      if (!canIDraw()) {
+        showToast('Chỉ chủ phòng mới có thể đóng bảng trắng lúc này.');
+        return;
+      }
+      state.draw.whiteboardOpen = false;
+      state.draw.strokes = [];
+      state.draw.laserStrokes = [];
+      setDrawActive(false);
+      if (state.socket) state.socket.emit('draw-whiteboard', { open: false });
+      renderParticipants();
+      updateControlButtons();
+    }
+
+    function setDrawActive(active) {
+      const want = Boolean(active) && canIDraw();
+      state.draw.active = want;
+      if (!want && state.draw.isDrawing) {
+        state.draw.isDrawing = false;
+        state.draw.currentStroke = null;
+        state.draw.pendingPoints = [];
+      }
+
+      const canvas = document.getElementById('drawCanvas');
+      const toolbar = document.getElementById('drawToolbar');
+      if (canvas) {
+        canvas.classList.toggle('pointer-events-none', !want);
+        canvas.classList.toggle('pointer-events-auto', want);
+        canvas.classList.toggle('cursor-crosshair', want);
+        canvas.style.touchAction = want ? 'none' : '';
+      }
+      if (toolbar) toolbar.classList.toggle('hidden', !want);
+
+      updateControlButtons();
+      updateDrawToolbarUI();
+    }
+
+    function setDrawTool(tool) {
+      state.draw.tool = tool;
+      updateDrawToolbarUI();
+    }
+
+    function setDrawColor(color) {
+      state.draw.color = color;
+      updateDrawToolbarUI();
+    }
+
+    function setDrawSize(size) {
+      state.draw.size = size;
+      updateDrawToolbarUI();
+    }
+
+    function updateDrawToolbarUI() {
+      document.querySelectorAll('[data-draw-tool]').forEach((btn) => {
+        const isSel = btn.getAttribute('data-draw-tool') === state.draw.tool;
+        btn.className = `w-8 h-8 rounded-lg flex items-center justify-center transition ${isSel ? 'bg-blue-600 text-white shadow' : 'bg-gray-800 text-gray-300 hover:bg-gray-700'}`;
+      });
+      document.querySelectorAll('[data-draw-color]').forEach((btn) => {
+        const isSel = btn.getAttribute('data-draw-color') === state.draw.color;
+        btn.className = `w-5 h-5 rounded-full transition ${isSel ? 'ring-2 ring-white ring-offset-2 ring-offset-gray-900 scale-110' : 'border border-white/30 opacity-85 hover:opacity-100'}`;
+        btn.style.backgroundColor = btn.getAttribute('data-draw-color');
+      });
+      document.querySelectorAll('[data-draw-size]').forEach((btn) => {
+        const isSel = Number(btn.getAttribute('data-draw-size')) === state.draw.size;
+        btn.className = `w-7 h-7 rounded-lg flex items-center justify-center transition ${isSel ? 'bg-blue-600 text-white' : 'bg-gray-800 hover:bg-gray-700'}`;
+      });
+
+      const stageBtn = document.getElementById('stageDrawToggleBtn');
+      const stageLbl = document.getElementById('stageDrawToggleLabel');
+      const lockBadge = document.getElementById('stageDrawLockBadge');
+      const lockBtn = document.getElementById('drawLockBtn');
+
+      if (stageBtn && stageLbl) {
+        if (!canIDraw()) {
+          stageBtn.className = 'bg-gray-900/75 border border-gray-700/50 text-gray-500 text-xs font-semibold px-2.5 py-1 rounded-lg flex items-center gap-1.5 cursor-not-allowed';
+          stageLbl.textContent = 'Đã khóa vẽ';
+        } else if (state.draw.active) {
+          stageBtn.className = 'bg-emerald-600 hover:bg-emerald-500 border border-emerald-400/50 text-white text-xs font-semibold px-2.5 py-1 rounded-lg shadow-lg transition flex items-center gap-1.5';
+          stageLbl.textContent = 'Đang vẽ';
+        } else {
+          stageBtn.className = 'bg-gray-900/85 hover:bg-gray-800 border border-gray-700/70 text-emerald-300 text-xs font-semibold px-2.5 py-1 rounded-lg shadow-lg transition flex items-center gap-1.5';
+          stageLbl.textContent = 'Bút vẽ';
+        }
+      }
+
+      if (lockBadge) {
+        lockBadge.classList.toggle('hidden', !state.draw.lockedByHost);
+      }
+      if (lockBtn) {
+        lockBtn.classList.toggle('hidden', !state.isHost);
+        lockBtn.className = `w-8 h-8 rounded-lg flex items-center justify-center transition ${state.draw.lockedByHost ? 'bg-amber-500/25 border border-amber-500/60 text-amber-300' : 'bg-gray-800 hover:bg-gray-700 text-gray-200'}`;
+        lockBtn.innerHTML = `<i data-lucide="${state.draw.lockedByHost ? 'lock' : 'unlock'}" class="w-4 h-4"></i>`;
+        lockBtn.title = state.draw.lockedByHost ? 'Đang khóa khách vẽ (Bấm để mở)' : 'Khóa quyền vẽ của khách';
+      }
+      lucide.createIcons();
+    }
+
+    function undoMyStroke() {
+      if (!canIDraw()) {
+        showToast('Chủ phòng đang tạm khóa quyền vẽ.');
+        return;
+      }
+      const myId = state.socket?.id;
+      let idx = -1;
+      for (let i = state.draw.strokes.length - 1; i >= 0; i--) {
+        if (state.draw.strokes[i].authorId === myId) {
+          idx = i;
+          break;
+        }
+      }
+      if (idx === -1) {
+        showToast('Bạn chưa có nét vẽ nào để hoàn tác.');
+        return;
+      }
+      const [removed] = state.draw.strokes.splice(idx, 1);
+      renderDrawCanvas();
+      if (state.socket) state.socket.emit('draw-undo', { strokeId: removed.strokeId });
+    }
+
+    function clearAllDrawings() {
+      if (!canIDraw()) {
+        showToast('Chủ phòng đang tạm khóa quyền vẽ.');
+        return;
+      }
+      state.draw.strokes = [];
+      state.draw.laserStrokes = [];
+      state.draw.currentStroke = null;
+      renderDrawCanvas();
+      if (state.socket) state.socket.emit('draw-clear');
+    }
+
+    function toggleHostDrawLock() {
+      if (!state.isHost || !state.socket) return;
+      state.socket.emit('draw-lock', { locked: !state.draw.lockedByHost });
+    }
+
+    function getNormalizedCanvasPoint(e) {
+      const canvas = document.getElementById('drawCanvas');
+      if (!canvas) return null;
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return null;
+      const clamp01 = (v) => Math.max(0, Math.min(1, v));
+      const round4 = (v) => Math.round(v * 10000) / 10000;
+      return {
+        x: round4(clamp01((e.clientX - rect.left) / rect.width)),
+        y: round4(clamp01((e.clientY - rect.top) / rect.height))
+      };
+    }
+
+    function onCanvasPointerDown(e) {
+      if (!state.draw.active || !canIDraw() || e.button > 0) return;
+      const pt = getNormalizedCanvasPoint(e);
+      if (!pt) return;
+      e.preventDefault();
+      try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) {}
+
+      const now = performance.now();
+      const strokeId = `${state.socket?.id || 'local'}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      const isLaser = state.draw.tool === 'laser';
+      const stroke = {
+        strokeId,
+        authorId: state.socket?.id || 'local',
+        authorName: state.myName,
+        tool: state.draw.tool,
+        color: state.draw.color,
+        size: state.draw.size,
+        points: [isLaser ? { ...pt, t: now } : pt],
+        updatedAt: now
+      };
+
+      state.draw.isDrawing = true;
+      state.draw.currentStroke = stroke;
+      state.draw.pendingPoints = [];
+
+      if (isLaser) {
+        state.draw.laserStrokes.push(stroke);
+        ensureDrawAnimationLoop();
+      } else {
+        state.draw.strokes.push(stroke);
+        if (state.draw.strokes.length > 300) state.draw.strokes.shift();
+      }
+
+      if (state.socket) {
+        state.socket.emit('draw-start', {
+          strokeId,
+          tool: stroke.tool,
+          color: stroke.color,
+          size: stroke.size,
+          point: pt
+        });
+      }
+      renderDrawCanvas();
+    }
+
+    function onCanvasPointerMove(e) {
+      if (!state.draw.isDrawing || !state.draw.currentStroke) return;
+      const pt = getNormalizedCanvasPoint(e);
+      if (!pt) return;
+      e.preventDefault();
+
+      const stroke = state.draw.currentStroke;
+      const now = performance.now();
+      if (stroke.tool === 'pen' || stroke.tool === 'laser') {
+        const last = stroke.points[stroke.points.length - 1];
+        if (last && Math.hypot(pt.x - last.x, pt.y - last.y) < 0.002) return;
+        stroke.points.push(stroke.tool === 'laser' ? { ...pt, t: now } : pt);
+        if (stroke.tool === 'laser') stroke.updatedAt = now;
+      } else {
+        stroke.points = [stroke.points[0], pt];
+      }
+
+      state.draw.pendingPoints.push(pt);
+      if (!state.draw.flushTimer) {
+        state.draw.flushTimer = setTimeout(flushPendingDrawPoints, 30);
+      }
+      if (stroke.tool === 'laser') ensureDrawAnimationLoop();
+      renderDrawCanvas();
+    }
+
+    function flushPendingDrawPoints() {
+      state.draw.flushTimer = null;
+      const stroke = state.draw.currentStroke;
+      if (!stroke || !state.draw.pendingPoints.length || !state.socket) {
+        state.draw.pendingPoints = [];
+        return;
+      }
+      const pts = state.draw.pendingPoints.splice(0, 60);
+      state.socket.emit('draw-move', {
+        strokeId: stroke.strokeId,
+        tool: stroke.tool,
+        points: pts
+      });
+    }
+
+    function onCanvasPointerUp(e) {
+      if (!state.draw.isDrawing || !state.draw.currentStroke) return;
+      const pt = getNormalizedCanvasPoint(e);
+      try { e.currentTarget.releasePointerCapture(e.pointerId); } catch (_) {}
+
+      clearTimeout(state.draw.flushTimer);
+      flushPendingDrawPoints();
+
+      const stroke = state.draw.currentStroke;
+      if (pt) {
+        if (stroke.tool === 'pen' || stroke.tool === 'laser') {
+          stroke.points.push(stroke.tool === 'laser' ? { ...pt, t: performance.now() } : pt);
+        } else {
+          stroke.points = [stroke.points[0], pt];
+        }
+      }
+
+      if (state.socket) {
+        state.socket.emit('draw-end', {
+          strokeId: stroke.strokeId,
+          endPoint: pt || stroke.points[stroke.points.length - 1]
+        });
+      }
+
+      state.draw.isDrawing = false;
+      state.draw.currentStroke = null;
+      renderDrawCanvas();
+    }
+
+    function ensureDrawAnimationLoop() {
+      if (state.draw.laserRafId) return;
+      const step = () => {
+        const now = performance.now();
+        state.draw.laserStrokes = state.draw.laserStrokes.filter((s) => (now - (s.updatedAt || now)) < 2300);
+        for (const [id, cur] of Object.entries(state.draw.activeCursors)) {
+          if (now > cur.expiresAt) delete state.draw.activeCursors[id];
+        }
+        renderDrawCanvas();
+        if (state.draw.laserStrokes.length > 0 || Object.keys(state.draw.activeCursors).length > 0) {
+          state.draw.laserRafId = requestAnimationFrame(step);
+        } else {
+          state.draw.laserRafId = null;
+        }
+      };
+      state.draw.laserRafId = requestAnimationFrame(step);
+    }
+
+    function renderDrawCanvas() {
+      const canvas = document.getElementById('drawCanvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = canvas.width / dpr;
+      const h = canvas.height / dpr;
+      if (w <= 0 || h <= 0) return;
+
+      ctx.save();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+
+      // Nền Bảng trắng chung (chỉ vẽ khi không có ai đang chia sẻ màn hình)
+      if (state.draw.whiteboardOpen && !state.activeScreenUserId) {
+        ctx.fillStyle = '#1b2130';
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.16)';
+        const gap = 28;
+        for (let gx = gap / 2; gx < w; gx += gap) {
+          for (let gy = gap / 2; gy < h; gy += gap) {
+            ctx.beginPath();
+            ctx.arc(gx, gy, 1.1, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.strokeStyle = 'rgba(59, 130, 246, 0.25)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(1, 1, w - 2, h - 2);
+      }
+
+      for (const stroke of state.draw.strokes) {
+        drawSingleStroke(ctx, stroke, w, h, 1);
+      }
+
+      const now = performance.now();
+      for (const laser of state.draw.laserStrokes) {
+        const pts = laser.points || [];
+        if (pts.length < 2) continue;
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.shadowColor = laser.color || '#ef4444';
+        ctx.shadowBlur = 12;
+        for (let i = 1; i < pts.length; i++) {
+          const age = now - (pts[i].t || now);
+          const alpha = Math.max(0, 1 - age / 2200);
+          if (alpha <= 0) continue;
+          ctx.globalAlpha = alpha;
+          ctx.strokeStyle = laser.color || '#ef4444';
+          ctx.lineWidth = Math.max(2, (laser.size || 6) * (w / 1000));
+          ctx.beginPath();
+          ctx.moveTo(pts[i - 1].x * w, pts[i - 1].y * h);
+          ctx.lineTo(pts[i].x * w, pts[i].y * h);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // Nhãn tên người đang vẽ cạnh nét mới nhất của họ
+      for (const cur of Object.values(state.draw.activeCursors)) {
+        if (now > cur.expiresAt) continue;
+        const px = Math.max(8, Math.min(w - 110, cur.x * w + 10));
+        const py = Math.max(22, Math.min(h - 10, cur.y * h - 10));
+        const label = cur.name || 'Thành viên';
+        ctx.save();
+        ctx.font = '600 11px Inter, sans-serif';
+        const tw = ctx.measureText(label).width;
+        const bw = tw + 20;
+        const bh = 20;
+        ctx.fillStyle = 'rgba(17, 24, 39, 0.88)';
+        ctx.strokeStyle = cur.color || '#38bdf8';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        if (typeof ctx.roundRect === 'function') ctx.roundRect(px, py - bh, bw, bh, 6);
+        else ctx.rect(px, py - bh, bw, bh);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = cur.color || '#38bdf8';
+        ctx.beginPath();
+        ctx.arc(px + 8, py - bh / 2, 3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#f9fafb';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, px + 14, py - bh / 2);
+        ctx.restore();
+      }
+
+      ctx.restore();
+    }
+
+    function drawSingleStroke(ctx, stroke, w, h, alpha = 1) {
+      const pts = stroke?.points;
+      if (!pts || pts.length === 0) return;
+
+      const lineWidth = Math.max(1.5, (stroke.size || 5) * (w / 1000));
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = stroke.color || '#ef4444';
+      ctx.fillStyle = stroke.color || '#ef4444';
+      ctx.lineWidth = lineWidth;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      if (stroke.tool === 'pen') {
+        if (pts.length === 1) {
+          ctx.beginPath();
+          ctx.arc(pts[0].x * w, pts[0].y * h, lineWidth / 2, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (pts.length === 2) {
+          ctx.beginPath();
+          ctx.moveTo(pts[0].x * w, pts[0].y * h);
+          ctx.lineTo(pts[1].x * w, pts[1].y * h);
+          ctx.stroke();
+        } else {
+          ctx.beginPath();
+          ctx.moveTo(pts[0].x * w, pts[0].y * h);
+          for (let i = 1; i < pts.length - 1; i++) {
+            const mx = ((pts[i].x + pts[i + 1].x) / 2) * w;
+            const my = ((pts[i].y + pts[i + 1].y) / 2) * h;
+            ctx.quadraticCurveTo(pts[i].x * w, pts[i].y * h, mx, my);
+          }
+          const last = pts[pts.length - 1];
+          ctx.lineTo(last.x * w, last.y * h);
+          ctx.stroke();
+        }
+      } else {
+        const p0 = pts[0];
+        const p1 = pts[pts.length - 1];
+        const x0 = p0.x * w, y0 = p0.y * h;
+        const x1 = p1.x * w, y1 = p1.y * h;
+
+        if (stroke.tool === 'line') {
+          ctx.beginPath();
+          ctx.moveTo(x0, y0);
+          ctx.lineTo(x1, y1);
+          ctx.stroke();
+        } else if (stroke.tool === 'arrow') {
+          ctx.beginPath();
+          ctx.moveTo(x0, y0);
+          ctx.lineTo(x1, y1);
+          ctx.stroke();
+          const angle = Math.atan2(y1 - y0, x1 - x0);
+          const headLen = Math.max(10, lineWidth * 3.8);
+          if (Math.hypot(x1 - x0, y1 - y0) > 4) {
+            ctx.beginPath();
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(x1 - headLen * Math.cos(angle - Math.PI / 6), y1 - headLen * Math.sin(angle - Math.PI / 6));
+            ctx.lineTo(x1 - headLen * Math.cos(angle + Math.PI / 6), y1 - headLen * Math.sin(angle + Math.PI / 6));
+            ctx.closePath();
+            ctx.fill();
+          }
+        } else if (stroke.tool === 'rect') {
+          ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+        }
+      }
+
+      ctx.restore();
     }
   </script>
 </body>

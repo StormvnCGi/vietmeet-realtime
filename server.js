@@ -556,6 +556,7 @@ app.post('/api/meetings/:roomCode/end', requireManager, async (req, res) => {
     io.to(code).emit('meeting-ended', { roomCode: code, message: 'Quản lý đã kết thúc cuộc họp.' });
     io.to(`watch:${code}`).emit('meeting-status-changed', { roomCode: code, status: 'ended', meeting: updated });
     delete waitingRooms[code];
+    delete roomDrawings[code];
     res.json({ meeting: updated });
   } catch (err) {
     res.status(500).json({ error: 'Không kết thúc được cuộc họp.' });
@@ -568,6 +569,7 @@ app.delete('/api/meetings/:roomCode', requireManager, async (req, res) => {
     await db.deleteMeeting(code);
     io.to(code).emit('meeting-ended', { roomCode: code, message: 'Cuộc họp đã bị xóa.' });
     delete waitingRooms[code];
+    delete roomDrawings[code];
     res.json({ ok: true });
   } catch (err) {
     res.status(500).json({ error: 'Không xóa được cuộc họp.' });
@@ -605,6 +607,41 @@ app.get('/api/meetings/:roomCode/public', async (req, res) => {
 const rooms = {};
 // waitingRooms: { roomId: { socketId: { id, name, audio, video, requestedAt } } }
 const waitingRooms = {};
+// roomDrawings: { roomId: { whiteboardOpen: boolean, lockedByHost: boolean, strokes: Array } }
+const roomDrawings = {};
+
+const MAX_STROKES_PER_ROOM = 300;
+const MAX_POINTS_PER_STROKE = 600;
+const ALLOWED_DRAW_TOOLS = new Set(['pen', 'line', 'arrow', 'rect', 'laser']);
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+
+function getRoomDrawState(roomId) {
+  if (!roomDrawings[roomId]) {
+    roomDrawings[roomId] = { whiteboardOpen: false, lockedByHost: false, strokes: [] };
+  }
+  return roomDrawings[roomId];
+}
+
+function canSocketDraw(socket) {
+  const roomId = socket.roomId;
+  if (!roomId || !rooms[roomId] || !rooms[roomId][socket.id]) return false;
+  if (roomDrawings[roomId]?.lockedByHost) return Boolean(socket.isHost);
+  return true;
+}
+
+function sanitizeDrawPoint(pt) {
+  if (!pt || typeof pt !== 'object') return null;
+  const x = Number(pt.x);
+  const y = Number(pt.y);
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+  const clamp01 = (v) => Math.max(0, Math.min(1, v));
+  const round4 = (v) => Math.round(v * 10000) / 10000;
+  return { x: round4(clamp01(x)), y: round4(clamp01(y)) };
+}
+
+function sanitizeStrokeId(raw) {
+  return String(raw || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48);
+}
 
 function isPeerInSameRoom(socket, targetId) {
   const roomId = socket.roomId;
@@ -629,7 +666,10 @@ function admitSocketToRoom(socket, roomId, userData, isHost) {
     const prevRoom = socket.roomId;
     delete rooms[prevRoom][socket.id];
     socket.leave(prevRoom);
-    if (Object.keys(rooms[prevRoom]).length === 0) delete rooms[prevRoom];
+    if (Object.keys(rooms[prevRoom]).length === 0) {
+      delete rooms[prevRoom];
+      delete roomDrawings[prevRoom];
+    }
     else socket.to(prevRoom).emit('user-left', socket.id);
   }
 
@@ -662,6 +702,13 @@ function admitSocketToRoom(socket, roomId, userData, isHost) {
     existingUsers
   });
   socket.emit('existing-users', existingUsers);
+
+  const drawState = roomDrawings[roomId];
+  socket.emit('draw-sync', {
+    whiteboardOpen: Boolean(drawState?.whiteboardOpen),
+    lockedByHost: Boolean(drawState?.lockedByHost),
+    strokes: Array.isArray(drawState?.strokes) ? drawState.strokes : []
+  });
 
   socket.to(roomId).emit('user-joined', {
     socketId: socket.id,
@@ -816,8 +863,23 @@ io.on('connection', (socket) => {
       if (typeof partialState[key] === 'boolean') cleanState[key] = partialState[key];
     }
     if (Object.keys(cleanState).length === 0) return;
+    const prevScreen = Boolean(rooms[roomId][socket.id].screen);
     rooms[roomId][socket.id] = { ...rooms[roomId][socket.id], ...cleanState };
     socket.to(roomId).emit('user-state-updated', { socketId: socket.id, state: cleanState });
+
+    if (cleanState.screen === true && !prevScreen) {
+      if (roomDrawings[roomId]) {
+        roomDrawings[roomId].whiteboardOpen = false;
+        roomDrawings[roomId].strokes = [];
+      }
+      io.to(roomId).emit('draw-whiteboard', { open: false, silent: true });
+      io.to(roomId).emit('draw-clear', { silent: true });
+    } else if (cleanState.screen === false && prevScreen) {
+      if (roomDrawings[roomId] && !roomDrawings[roomId].whiteboardOpen) {
+        roomDrawings[roomId].strokes = [];
+        io.to(roomId).emit('draw-clear', { silent: true });
+      }
+    }
   });
 
   // 4. Chat
@@ -849,6 +911,148 @@ io.on('connection', (socket) => {
     io.to(roomId).emit('receive-reaction', { senderId: socket.id, emoji: cleanEmoji });
   });
 
+  // 5b. Vẽ cộng tác / Bảng trắng chung (Annotation & Shared Whiteboard)
+  socket.on('draw-start', (data = {}) => {
+    if (!canSocketDraw(socket)) return;
+    const roomId = socket.roomId;
+    const strokeId = sanitizeStrokeId(data.strokeId);
+    const tool = ALLOWED_DRAW_TOOLS.has(data.tool) ? data.tool : 'pen';
+    const color = HEX_COLOR_RE.test(data.color) ? data.color : '#ef4444';
+    const size = Math.max(1, Math.min(20, Number(data.size) || 4));
+    const pt = sanitizeDrawPoint(data.point);
+    if (!strokeId || !pt) return;
+
+    const stroke = {
+      strokeId,
+      authorId: socket.id,
+      authorName: rooms[roomId][socket.id].name,
+      tool,
+      color,
+      size,
+      points: [pt]
+    };
+
+    if (tool !== 'laser') {
+      const drawState = getRoomDrawState(roomId);
+      drawState.strokes.push(stroke);
+      if (drawState.strokes.length > MAX_STROKES_PER_ROOM) {
+        drawState.strokes.shift();
+      }
+    }
+
+    socket.to(roomId).emit('draw-start', stroke);
+  });
+
+  socket.on('draw-move', (data = {}) => {
+    if (!canSocketDraw(socket)) return;
+    const roomId = socket.roomId;
+    const strokeId = sanitizeStrokeId(data.strokeId);
+    if (!strokeId || !Array.isArray(data.points)) return;
+
+    const cleanPoints = [];
+    for (const rawPt of data.points.slice(0, 60)) {
+      const pt = sanitizeDrawPoint(rawPt);
+      if (pt) cleanPoints.push(pt);
+    }
+    if (cleanPoints.length === 0) return;
+
+    const drawState = roomDrawings[roomId];
+    const stored = drawState?.strokes.find((s) => s.strokeId === strokeId && s.authorId === socket.id);
+    if (stored) {
+      if (stored.tool === 'pen') {
+        for (const pt of cleanPoints) {
+          if (stored.points.length >= MAX_POINTS_PER_STROKE) break;
+          stored.points.push(pt);
+        }
+      } else {
+        stored.points = [stored.points[0], cleanPoints[cleanPoints.length - 1]];
+      }
+    }
+
+    socket.to(roomId).emit('draw-move', {
+      strokeId,
+      authorId: socket.id,
+      authorName: rooms[roomId][socket.id].name,
+      tool: ALLOWED_DRAW_TOOLS.has(data.tool) ? data.tool : (stored?.tool || 'pen'),
+      points: cleanPoints
+    });
+  });
+
+  socket.on('draw-end', (data = {}) => {
+    if (!canSocketDraw(socket)) return;
+    const roomId = socket.roomId;
+    const strokeId = sanitizeStrokeId(data.strokeId);
+    if (!strokeId) return;
+
+    const endPoint = sanitizeDrawPoint(data.endPoint);
+    const drawState = roomDrawings[roomId];
+    const stored = drawState?.strokes.find((s) => s.strokeId === strokeId && s.authorId === socket.id);
+    if (stored && endPoint) {
+      if (stored.tool === 'pen') {
+        if (stored.points.length < MAX_POINTS_PER_STROKE) stored.points.push(endPoint);
+      } else {
+        stored.points = [stored.points[0], endPoint];
+      }
+    }
+
+    socket.to(roomId).emit('draw-end', { strokeId, authorId: socket.id, endPoint });
+  });
+
+  socket.on('draw-undo', ({ strokeId } = {}) => {
+    if (!canSocketDraw(socket)) return;
+    const roomId = socket.roomId;
+    const drawState = roomDrawings[roomId];
+    if (!drawState || !drawState.strokes.length) return;
+
+    const wantedId = sanitizeStrokeId(strokeId);
+    let idx = -1;
+    for (let i = drawState.strokes.length - 1; i >= 0; i--) {
+      const s = drawState.strokes[i];
+      if (s.authorId === socket.id && (!wantedId || s.strokeId === wantedId)) {
+        idx = i;
+        break;
+      }
+    }
+    if (idx === -1) return;
+    const [removed] = drawState.strokes.splice(idx, 1);
+    io.to(roomId).emit('draw-undo', { strokeId: removed.strokeId, authorId: socket.id });
+  });
+
+  socket.on('draw-clear', () => {
+    if (!canSocketDraw(socket)) return;
+    const roomId = socket.roomId;
+    getRoomDrawState(roomId).strokes = [];
+    io.to(roomId).emit('draw-clear', {
+      clearedBy: rooms[roomId][socket.id].name,
+      authorId: socket.id,
+      silent: false
+    });
+  });
+
+  socket.on('draw-whiteboard', ({ open } = {}) => {
+    if (!canSocketDraw(socket)) return;
+    const roomId = socket.roomId;
+    const drawState = getRoomDrawState(roomId);
+    drawState.whiteboardOpen = Boolean(open);
+    if (!drawState.whiteboardOpen) drawState.strokes = [];
+    io.to(roomId).emit('draw-whiteboard', {
+      open: drawState.whiteboardOpen,
+      byName: rooms[roomId][socket.id].name,
+      silent: false
+    });
+  });
+
+  socket.on('draw-lock', ({ locked } = {}) => {
+    const roomId = socket.roomId;
+    if (!roomId || !socket.isHost || !rooms[roomId]?.[socket.id]) return;
+    const drawState = getRoomDrawState(roomId);
+    drawState.lockedByHost = Boolean(locked);
+    io.to(roomId).emit('draw-lock', {
+      locked: drawState.lockedByHost,
+      byName: rooms[roomId][socket.id].name
+    });
+  });
+
   // 6. Rời phòng / ngắt kết nối
   socket.on('disconnect', () => {
     if (socket.waitingRoomId && waitingRooms[socket.waitingRoomId]) {
@@ -858,9 +1062,18 @@ io.on('connection', (socket) => {
     }
     const roomId = socket.roomId;
     if (roomId && rooms[roomId]) {
+      const wasSharing = Boolean(rooms[roomId][socket.id]?.screen);
       delete rooms[roomId][socket.id];
-      if (Object.keys(rooms[roomId]).length === 0) delete rooms[roomId];
-      else socket.to(roomId).emit('user-left', socket.id);
+      if (Object.keys(rooms[roomId]).length === 0) {
+        delete rooms[roomId];
+        delete roomDrawings[roomId];
+      } else {
+        socket.to(roomId).emit('user-left', socket.id);
+        if (wasSharing && roomDrawings[roomId] && !roomDrawings[roomId].whiteboardOpen) {
+          roomDrawings[roomId].strokes = [];
+          io.to(roomId).emit('draw-clear', { silent: true });
+        }
+      }
     }
     console.log(`[Ngắt kết nối] Socket ID: ${socket.id}`);
   });
